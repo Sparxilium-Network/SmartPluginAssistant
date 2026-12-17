@@ -1,5 +1,6 @@
 # 應用程式圖示
 
+- 2026-12-18：換成新設計「伺服器加拼圖」（深藍圓角底、三層伺服器、右下青綠拼圖，配色取自 `theme.slint`）。使用者從三款草稿（方塊、拼圖、伺服器）選定。原稿 `assets/icon.svg`，以 headless Edge 截圖（`--default-background-color=00000000`，1024×1024）輸出成 `assets/icon.png`；本機沒有 Pillow／cairosvg。換掉舊圖的理由之一：草方塊外觀接近 Minecraft 的草方塊。
 - 2026-11-11：使用者放入 `assets/icon.png`（1254×1254 RGBA，草方塊加拼圖），要求作為應用程式圖示。
 - 唯一來源為 `assets/icon.png`，衍生檔不進 Git：`crates/spa-desktop/build.rs` 產生 `OUT_DIR/window-icon.png`（256）與 `OUT_DIR/app.ico`（16/24/32/48/64/128/256，PNG 壓縮框）。
 - exe 圖示：只在 `CARGO_CFG_TARGET_OS == windows` 時用 `winresource` 嵌入；其他平台只有視窗圖示。build-dependency `image`（png, ico）、`winresource`。

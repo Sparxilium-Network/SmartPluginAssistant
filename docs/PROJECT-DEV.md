@@ -1,6 +1,6 @@
 # Smart Plugin Assistant 開發說明
 
-> 最後修改：2026-12-18 ｜ 基於 commit：`96641b9`
+> 最後修改：2026-12-18 ｜ 基於 commit：`5337ec4`
 
 Smart Plugin Assistant 的完全 Rust 重寫版，原本的 Java／JavaFX 實作保留在 `javafx` 分支。一般使用方式見 [README](../README.md)。本文件是開發文件的入口，給開發者與維護者，記錄專案結構、開發規範、建置、資料庫格式與測試方式。
 
@@ -42,7 +42,7 @@ AI Agent 的專屬指示與記憶放在各自的目錄（`.claude/` 等），不
 
 介面字型是內嵌的 `assets/fonts/NotoSansTC-VariableFont_wght.ttf`（SIL Open Font License 1.1，授權全文在同目錄的 `OFL.txt`，打包時複製為 `licenses/NotoSansTC-OFL.txt`）。
 
-應用程式圖示的唯一來源是 `assets/icon.png`（建議正方形、透明背景、至少 256×256）。`crates/spa-desktop/build.rs` 在建置時從它產生：
+應用程式圖示的唯一來源是 `assets/icon.png`（建議正方形、透明背景、至少 256×256）。目前的圖示由向量原稿 `assets/icon.svg` 輸出為 1024×1024 PNG；修改設計時先改 SVG，再重新輸出 PNG。`crates/spa-desktop/build.rs` 在建置時從它產生：
 
 - 256×256 視窗圖示，由 `title_bar.slint` 與設定的關於頁以 `@image-url("@generated/window-icon.png")` 編進程式。
 - Windows 執行檔圖示 `app.ico`（16–256 共 7 種尺寸），以 `winresource` 嵌入 exe，供檔案總管、工作列與捷徑使用。
