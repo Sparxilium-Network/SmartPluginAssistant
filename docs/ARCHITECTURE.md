@@ -1,6 +1,6 @@
 # 架構
 
-> 最後修改：2026-12-17 ｜ 基於 commit：`7984f0f`
+> 最後修改：2026-12-18 ｜ 基於 commit：`cd99495`
 
 Smart Plugin Assistant 的完全 Rust 重寫版，取代原本的 Java／JavaFX 實作（保留在 `javafx` 分支）。功能與安全設計以 Smart Plugin Assistant Sol（JavaFX 版的後續改寫）為規格，並加回 JavaFX 版的 Hangar 支援。管理虛擬的 Minecraft 伺服器實例，從 Modrinth 與 Hangar 搜尋、安裝插件，匯入既有 JAR，並安全地更新與匯出。不會啟動或停止伺服器。
 
@@ -116,6 +116,6 @@ API 為 `https://hangar.papermc.io/api/v1/`：
   - `AppButton.tip` 在滑鼠停留時啟動 600 ms 的 `Timer`，停用的按鈕也會啟動。時間到後寫入 `Tip` global（文字與按鈕在視窗中的位置）。
   - `MainWindow` 最後繪製唯一的 `TipBox`，因此說明框不會被裁切或遮住。靠近視窗底部時改顯示在按鈕上方。
   - 說明文字是翻譯檔的 `tip.*`。
-- 選單和對話框一樣是根層 overlay（「本機插件」選單為 `local-menu`，「匯出」選單為 `export-menu`），依按鈕的 `absolute-position` 定位，以覆蓋整個視窗的 TouchArea 處理點選單外關閉。不使用 PopupWindow，離線擷取才能驗證。
-- 字型沒有 ▾ 等符號，下拉箭頭以 `Path` 繪製（`AppButton.dropdown`）。
+- 選單和對話框一樣畫在視窗最上層（`LibraryMenus`，由 `LibraryState.menu` 選擇：1「本機插件」、2「匯出」），依按鈕的 `absolute-position` 定位，以覆蓋整個視窗的 `MenuPanel` 處理點選單外關閉。不使用 PopupWindow，離線擷取才能驗證。
+- 圖示與下拉箭頭都以 `Path` 繪製（`Icon`、`AppButton.dropdown`），不依賴字型中的符號。
 - `--snapshot=<目錄>` 安裝離線的 `MinimalSoftwareWindow` 平台與自己的事件佇列，以線上 API 驅動真實介面；`--smoke` 寫出 `smoke-result.json`。

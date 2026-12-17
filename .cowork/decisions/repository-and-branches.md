@@ -5,4 +5,4 @@
 - 遠端原 `main`（JavaFX 版）以 GitHub 分支改名移到 `javafx`，Rust 版推送為新的 `main`。Git 操作由使用者自行執行。
 - 兩個分支沒有共同歷史，無法互相開 PR，屬預期。
 - HTTP User-Agent 為 `SmartPluginAssistant/0.1 (Sparxilium)`；`Cargo.toml` 的 `repository` 指向目標儲存庫。
-- Agent 不主動 push（見 `Common-dev-instruct.md` 第 6 章）。
+- Agent 不主動 push（工作規範第 6 章）。

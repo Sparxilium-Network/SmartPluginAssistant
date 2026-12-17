@@ -29,5 +29,5 @@
 22. 2026-11-11：使用者提供 `assets/icon.png`，設為應用程式圖示（exe 圖示與視窗圖示）（74f7f8e）。
 23. 2026-11-11：移除側欄「S」方塊，設定按鈕縮小移到左上角；關於頁改用應用程式圖示（8707c8e）。
 24. 2026-11-12：修正打包替換：dist 程式執行中時改為中止並提示，不再產生巢狀暫存資料夾（4456339）。
-25. 2026-11-12：CI 改為 Build and pre-release，main 每次 push 自動發布 Pre-release，命名比照 MISF-Management-Terminal。
+25. 2026-11-12：CI 改為 Build and pre-release，main 每次 push 自動發布 Pre-release，命名比照 MISF-Management-Terminal（7984f0f）。
 26. 2026-12-17：介面與內部架構重構：無邊框視窗與標題列分頁、設定改為畫面、每區一個 Slint global、Rust 綁定與 Controller 拆檔、Skia renderer、內嵌 Noto Sans TC；預設資料目錄改為 `~/.config/smart-plugin-assistant/` 並自動搬移舊目錄；打包腳本支援自訂 target 目錄（e627571、4c84528）。
