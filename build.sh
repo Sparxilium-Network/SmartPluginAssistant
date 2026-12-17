@@ -14,7 +14,10 @@ final=dist/SmartPluginAssistant
 rm -rf -- dist/.staging-* dist/.old-*
 staging="dist/.staging-$(date +%Y%m%d-%H%M%S)"
 mkdir -p "$staging"
-cp target/release/SmartPluginAssistant LICENSE README.md "$staging/"
+# The target directory may be moved by a local .cargo/config.toml, so ask Cargo where it is.
+target=$(cargo metadata --locked --format-version 1 --no-deps | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
+test -n "$target"
+cp "$target/release/SmartPluginAssistant" LICENSE README.md "$staging/"
 cp -R docs "$staging/"
 smoke=$(mktemp -d)
 if ! "$staging/SmartPluginAssistant" "--data-dir=$smoke" --smoke; then

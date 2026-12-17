@@ -16,7 +16,10 @@ Get-ChildItem "dist" -Directory -Force -ErrorAction SilentlyContinue |
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
 $staging = Join-Path "dist" (".staging-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 New-Item -ItemType Directory -Force $staging | Out-Null
-Copy-Item "target/release/SmartPluginAssistant.exe" $staging
+# The target directory may be moved by a local .cargo/config.toml, so ask Cargo where it is.
+$target = (cargo metadata --locked --format-version 1 --no-deps | ConvertFrom-Json).target_directory
+if (-not $target) { throw "Cannot read the Cargo target directory" }
+Copy-Item (Join-Path $target "release/SmartPluginAssistant.exe") $staging
 Copy-Item "LICENSE", "README.md" $staging
 Copy-Item "docs" $staging -Recurse
 $smoke = Join-Path $env:TEMP ("spa-smoke-" + [guid]::NewGuid())
