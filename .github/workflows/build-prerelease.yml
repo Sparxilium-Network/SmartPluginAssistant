@@ -31,8 +31,6 @@ jobs:
             platform: windows-x86_64
           - os: ubuntu-latest
             platform: linux-x86_64
-          - os: macos-latest
-            platform: macos-aarch64
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -70,10 +68,6 @@ jobs:
         # The smoke check creates the window, so it needs a (virtual) display.
         run: xvfb-run --auto-servernum bash ./build.sh
 
-      - name: Check, test and package (macOS)
-        if: runner.os == 'macOS'
-        run: bash ./build.sh
-
       - name: Archive package and checksum (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -84,14 +78,14 @@ jobs:
           # sha256sum format with LF, so `sha256sum --check` accepts it on Linux.
           [IO.File]::WriteAllText("$PWD/dist/$name.sha256", "$hash  $name`n")
 
-      - name: Archive package and checksum (Linux, macOS)
-        if: runner.os != 'Windows'
+      - name: Archive package and checksum (Linux)
+        if: runner.os == 'Linux'
         run: |
           set -euo pipefail
           name="SmartPluginAssistant-${{ matrix.platform }}.tar.gz"
           tar -czf "dist/$name" -C dist SmartPluginAssistant
           cd dist
-          if command -v sha256sum > /dev/null; then sha256sum "$name" > "$name.sha256"; else shasum -a 256 "$name" > "$name.sha256"; fi
+          sha256sum "$name" > "$name.sha256"
 
       - name: Upload distribution
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -140,7 +134,6 @@ jobs:
           assets=(
             SmartPluginAssistant-windows-x86_64.zip
             SmartPluginAssistant-linux-x86_64.tar.gz
-            SmartPluginAssistant-macos-aarch64.tar.gz
           )
           upload=()
           for asset in "${assets[@]}"; do
@@ -156,9 +149,9 @@ jobs:
           fi
           {
             printf '%s\n\n' '> **開發階段，請勿用於正式環境。此版本為 Pre-release。**'
-            printf '%s\n\n' '目前只有 Windows 在實際環境操作過；Linux 與 macOS 只經過 CI 建置、測試與啟動檢查，介面操作未實際驗證。'
+            printf '%s\n\n' '目前只有 Windows 在實際環境操作過；Linux 只經過 CI 建置、測試與啟動檢查，介面操作未實際驗證。'
             printf '%s\n\n' '本程式只管理伺服器的插件檔案，不會啟動或停止伺服器。被取代或移除的插件檔會移到伺服器目錄的 `.spa-backups/`，不會直接刪除。'
-            printf '%s\n\n' 'Windows x86_64：解壓 ZIP 後執行 SmartPluginAssistant.exe。Linux x86_64：解壓 tar.gz 後執行 ./SmartPluginAssistant；需要圖形桌面與 fontconfig、xkbcommon、GTK 3 等系統函式庫。macOS（Apple Silicon）：解壓後執行 SmartPluginAssistant；執行檔未簽署，第一次需在「系統設定 › 隱私權與安全性」允許。詳見內附 README。'
+            printf '%s\n\n' 'Windows x86_64：解壓 ZIP 後執行 SmartPluginAssistant.exe。Linux x86_64：解壓 tar.gz 後執行 ./SmartPluginAssistant；需要圖形桌面與 fontconfig、xkbcommon、GTK 3 等系統函式庫。詳見內附 README。'
             printf 'Commit: `%s`\n\n' "$COMMIT_SHA"
             printf '[Build log](%s)\n' "$RUN_URL"
           } > release-notes.md

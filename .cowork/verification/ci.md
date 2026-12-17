@@ -8,3 +8,4 @@
 - 2026-11-11 新 workflow 第一次執行（run 43071677036，commit 7984f0f）：Windows（10 分 45 秒）與 Linux（8 分 31 秒，含 xvfb smoke）通過；macOS 執行滿 1 小時上限被取消，publish 因此未執行，沒有產生 Pre-release。原因尚未調查（2026-12-18 才查到這個結果）；推測是 macOS 上 smoke 建立視窗或錯誤對話框卡住，未證實。
 - 沒有 actionlint 可用，YAML 只人工檢查。
 - 2026-12-17：介面改用 Skia renderer，Linux 安裝步驟增加 clang、freetype、X11、GL／EGL、Wayland 等開發套件（4c84528）。只在本機 Windows 以 build.ps1 驗證；三平台的 Skia 建置與 xvfb 下的 smoke 尚未在 GitHub 上執行（未 push）。
+- 2026-12-18：使用者決定不做 macOS，workflow 移除該平台；macOS 逾時不再調查。移除後的 workflow 尚未在 GitHub 上執行。

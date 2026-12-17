@@ -1,6 +1,6 @@
 # Smart Plugin Assistant
 
-> 最後修改：2026-12-18 ｜ 基於 commit：`cd99495`
+> 最後修改：2026-12-18 ｜ 基於 commit：`96641b9`
 
 Minecraft 伺服器插件管理桌面程式，內建市場為 **Modrinth** 與 **PaperMC Hangar**。
 
@@ -12,10 +12,10 @@ Minecraft 伺服器插件管理桌面程式，內建市場為 **Modrinth** 與 *
 
 ## 取得與執行
 
-發行版是單一執行檔，不需要另外安裝 Runtime。目前只提供開發中的 Pre-release，可從 [Releases](https://github.com/Sparxilium-Network/SmartPluginAssistant/releases) 下載對應平台的壓縮檔（Windows x86_64、Linux x86_64、macOS Apple Silicon），每個檔案附 `.sha256` 校驗值。
+發行版是單一執行檔，不需要另外安裝 Runtime。目前只提供開發中的 Pre-release，可從 [Releases](https://github.com/Sparxilium-Network/SmartPluginAssistant/releases) 下載對應平台的壓縮檔（Windows x86_64、Linux x86_64），每個檔案附 `.sha256` 校驗值。
 
 - Windows：執行 `SmartPluginAssistant.exe`。
-- Linux／macOS：執行 `SmartPluginAssistant`。Linux 需要圖形桌面（支援 OpenGL 或 Vulkan）與 fontconfig、xkbcommon、GTK 3 等系統函式庫。macOS 執行檔未簽署，第一次執行需在「系統設定 › 隱私權與安全性」允許。
+- Linux：執行 `SmartPluginAssistant`，需要圖形桌面（支援 OpenGL 或 Vulkan）與 fontconfig、xkbcommon、GTK 3 等系統函式庫。
 
 從原始碼執行需要 Rust stable：
 
