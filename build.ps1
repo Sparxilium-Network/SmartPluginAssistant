@@ -22,6 +22,9 @@ if (-not $target) { throw "Cannot read the Cargo target directory" }
 Copy-Item (Join-Path $target "release/SmartPluginAssistant.exe") $staging
 Copy-Item "LICENSE", "README.md" $staging
 Copy-Item "docs" $staging -Recurse
+# The embedded interface font is distributed under the SIL Open Font License.
+New-Item -ItemType Directory -Force (Join-Path $staging "licenses") | Out-Null
+Copy-Item "assets/fonts/OFL.txt" (Join-Path $staging "licenses/NotoSansTC-OFL.txt")
 $smoke = Join-Path $env:TEMP ("spa-smoke-" + [guid]::NewGuid())
 & (Join-Path $staging "SmartPluginAssistant.exe") "--data-dir=$smoke" --smoke | Out-Host
 if ($LASTEXITCODE) { throw "Packaged smoke check failed; the previous package is unchanged and the failed one is in $staging" }

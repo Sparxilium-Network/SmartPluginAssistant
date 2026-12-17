@@ -1,6 +1,6 @@
 # 架構
 
-> 最後修改：2026-11-11 ｜ 基於 commit：`4c217a4`
+> 最後修改：2026-12-17 ｜ 基於 commit：`7984f0f`
 
 Smart Plugin Assistant 的完全 Rust 重寫版，取代原本的 Java／JavaFX 實作（保留在 `javafx` 分支）。功能與安全設計以 Smart Plugin Assistant Sol（JavaFX 版的後續改寫）為規格，並加回 JavaFX 版的 Hangar 支援。管理虛擬的 Minecraft 伺服器實例，從 Modrinth 與 Hangar 搜尋、安裝插件，匯入既有 JAR，並安全地更新與匯出。不會啟動或停止伺服器。
 
@@ -20,7 +20,7 @@ flowchart LR
 - UI 框架使用 Slint，前後端嚴格分離，方便日後更換 UI 框架。
 - 內建平台只有 Modrinth 與 Hangar；不包含 Sol 的 Spigot 與 JavaFX 版的 Voxel。
 - 擴充方式是編譯期的 trait 實作，各平台一個 crate，不支援執行期載入外掛。
-- 資料目錄 `~/.smartpluginassistant-rust/`，不與 JavaFX 版的 `~/.smartpluginassistant/` 共用。所有資料存放於單一 SQLite 資料庫 `spa.db`，並記錄明確的存檔格式版本；Sol 的 JSON 只在首次建立時匯入一次。
+- 資料目錄 `~/.config/smart-plugin-assistant/`（舊版的 `~/.smartpluginassistant-rust/` 會自動搬移），不與 JavaFX 版的 `~/.smartpluginassistant/` 共用。所有資料存放於單一 SQLite 資料庫 `spa.db`，並記錄明確的存檔格式版本；Sol 的 JSON 只在首次建立時匯入一次。
 - 新實例的預設核心為 Paper。
 
 ## 分層
@@ -97,19 +97,24 @@ API 為 `https://hangar.papermc.io/api/v1/`：
 
 ## 介面實作
 
-- 翻譯：Slint 的 `Tr.get(Tr.revision, key)` 是 pure callback；遞增 `revision` 會重新計算所有文字。
-- 對話框是視窗內的 modal，由 `dialog` 屬性選擇。訊息框是獨立的最上層，錯誤訊息不會讓填到一半的表單消失。
-- 設定視窗：
-  - 左側 `NavItem` 導覽（「偏好設定」群組可收合），右側依 `settings-page` 顯示頁面，標題列顯示「群組 › 頁面」。頁面為 `appearance`、`columns`、`images`、`storage`、`providers`、`about`；需要時以 `show-settings(page)` 直接開到指定頁。
-  - 沒有「儲存／取消」：每個控制項變更時呼叫 `settings-save`，由 `Controller::save_settings` 驗證並儲存；切換語言時 Controller 會重新送出設定頁需要的文字。
+- 繪製：視窗使用 winit 後端與 Skia renderer；`--snapshot` 的離線擷取使用軟體 renderer（`MinimalSoftwareWindow`），兩者共用同一份 `.slint`。
+- 視窗：`MainWindow` 是無邊框視窗（`no-frame`），標題列自行繪製，包含應用程式圖示、三個畫面的分頁（`Shell.view`：0 已安裝插件、1 探索插件、2 設定）、可拖曳的空白區與視窗按鈕。移動、縮放、最大化與關閉經 `WindowChrome` global 交給 `src/window.rs` 以 winit 執行；視窗四邊與四角的 `WindowEdges` 負責拖曳縮放。標題列的關閉按鈕與系統的關閉要求（Alt+F4、工作列）走同一個檢查：有工作執行中時不關閉並顯示訊息。
+- 狀態：每個區域一個 Slint global（對照表見 [開發說明](PROJECT-DEV.md#結構)）。`src/ui/mod.rs` 的 `apply` 把每個 `UiEvent` 交給對應模組寫入 global，`wire` 把各 global 的回呼接到 Controller。
+- 主題：`Theme.appearance`（0 跟隨系統、1 淺色、2 深色）與 `Theme.accent-id` 由 `UiEvent::Appearance` 設定，所有顏色在 `theme.slint` 內由這兩個值推導，Rust 端不設定個別顏色。
+- 翻譯：Slint 的 `Tr.get(key)` 透過 pure callback `lookup(key, revision)` 取得文字；遞增 `Tr.revision` 會重新計算所有文字。
+- 對話框是視窗內的 `Modal`，由 `Dialogs.kind` 選擇，可按 Escape 關閉。訊息框是獨立的最上層，錯誤訊息不會讓填到一半的表單消失。
+- 設定畫面：
+  - 是視窗內的一個畫面，不是對話框。左側導覽，右側依 `SettingsState.page` 顯示頁面：`appearance`、`columns`、`images`、`storage`、`providers`、`about`。切到設定畫面時呼叫 `Controller::open_settings` 填入目前的值。
+  - 沒有「儲存／取消」：每個控制項變更時呼叫 `SettingsState.save`，由 `Controller::save_settings` 驗證並儲存；切換語言時 Controller 會重新送出設定頁需要的文字。
   - 平台清單來自 `Controller::providers()`，程式資訊來自 `Controller::about()`（套件版本、授權與儲存庫）。`open-link` 只開啟這兩處列出的 `https://` 網址。
 - 已安裝插件表格：
-  - 欄位為固定寬度，放在可水平捲動的 `ScrollView` 內。
+  - 欄位為固定寬度，總寬超過可視範圍時可水平捲動。
+  - 有勾選的插件時，表格上方的摘要列換成針對選取項目的操作列（更新選取、啟用／停用、移除、取消選取）。
   - 拖曳標題右側邊界時只更新 Slint model（`column-drag`）；放開後才呼叫 `Controller::set_column_width`，由 Controller 驗證、儲存並重新送出 `UiEvent::Columns`。
   - 欄位選擇只在設定的 `columns` 頁，呼叫 `set_column_visible`／`reset_columns`；表格上沒有欄位按鈕或右鍵選單。
 - 懸浮說明：
   - `AppButton.tip` 在滑鼠停留時啟動 600 ms 的 `Timer`，停用的按鈕也會啟動。時間到後寫入 `Tip` global（文字與按鈕在視窗中的位置）。
-  - MainWindow 最後繪製唯一的 `TipBox`，因此說明框不會被裁切或遮住。靠近視窗底部時改顯示在按鈕上方。
+  - `MainWindow` 最後繪製唯一的 `TipBox`，因此說明框不會被裁切或遮住。靠近視窗底部時改顯示在按鈕上方。
   - 說明文字是翻譯檔的 `tip.*`。
 - 選單和對話框一樣是根層 overlay（「本機插件」選單為 `local-menu`，「匯出」選單為 `export-menu`），依按鈕的 `absolute-position` 定位，以覆蓋整個視窗的 TouchArea 處理點選單外關閉。不使用 PopupWindow，離線擷取才能驗證。
 - 字型沒有 ▾ 等符號，下拉箭頭以 `Path` 繪製（`AppButton.dropdown`）。

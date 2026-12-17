@@ -1,6 +1,6 @@
 # Smart Plugin Assistant 開發說明
 
-> 最後修改：2026-11-12 ｜ 基於 commit：`4456339`
+> 最後修改：2026-12-17 ｜ 基於 commit：`7984f0f`
 
 Smart Plugin Assistant 的完全 Rust 重寫版，原本的 Java／JavaFX 實作保留在 `javafx` 分支。一般使用方式見 [README](../README.md)。本文件是開發文件的入口，給開發者與維護者，記錄專案結構、開發規範、建置、資料庫格式與測試方式。
 
@@ -24,9 +24,27 @@ AI Agent 的專屬指示與記憶放在各自的目錄（`.claude/` 等），不
 | `crates/spa-app` | 與 UI 框架無關的應用層：`Controller`（presenter）、View Model、事件、翻譯與設定 |
 | `crates/spa-desktop` | Slint 介面，只呈現 View Model 並轉送操作；檔案對話框與開啟資料夾／網址也在這裡 |
 
+`spa-app` 的 `Controller` 依功能分檔放在 `src/controller/`：`mod.rs`（狀態與共用工具）、`instances.rs`、`library.rs`、`market.rs`、`plan.rs`、`preferences.rs`、`format.rs`（顯示用文字）。
+
+`spa-desktop` 的介面依區域分檔，每個區域一個 Slint global 與一個對應的 Rust 模組：
+
+| 區域 | Slint（`ui/`） | global | Rust（`src/ui/`） |
+| --- | --- | --- | --- |
+| 外殼：目前畫面、忙碌、狀態列、對話框 | `shell.slint`、`app.slint` | `Shell`、`Dialogs` | `mod.rs`、`dialogs.rs` |
+| 標題列與視窗操作 | `title_bar.slint` | `WindowChrome` | `src/window.rs` |
+| 實例清單與目前實例 | `sidebar.slint` | `InstancesState` | `instances.rs` |
+| 已安裝插件 | `library_page.slint` | `LibraryState` | `library.rs` |
+| 探索插件 | `market_page.slint` | `MarketState` | `market.rs` |
+| 設定 | `settings_page.slint` | `SettingsState` | `settings.rs` |
+| 實例表單 | `dialogs/instance.slint` | `InstanceDialogState` | `dialogs.rs` |
+
+共用的部分在 `theme.slint`（`Theme` 色彩與字型、`Tr` 翻譯）、`widgets.slint`（按鈕、勾選框、`Modal`、選單、懸浮說明）與 `scroll_bar.slint`。新增功能時，把屬性與回呼加在該區域的 global，不要加在 `MainWindow` 上。
+
+介面字型是內嵌的 `assets/fonts/NotoSansTC-VariableFont_wght.ttf`（SIL Open Font License 1.1，授權全文在同目錄的 `OFL.txt`，打包時複製為 `licenses/NotoSansTC-OFL.txt`）。
+
 應用程式圖示的唯一來源是 `assets/icon.png`（建議正方形、透明背景、至少 256×256）。`crates/spa-desktop/build.rs` 在建置時從它產生：
 
-- 256×256 視窗圖示，由 `app.slint` 以 `@image-url("@generated/window-icon.png")` 編進程式。
+- 256×256 視窗圖示，由 `title_bar.slint` 與設定的關於頁以 `@image-url("@generated/window-icon.png")` 編進程式。
 - Windows 執行檔圖示 `app.ico`（16–256 共 7 種尺寸），以 `winresource` 嵌入 exe，供檔案總管、工作列與捷徑使用。
 
 更換圖示只要取代 `assets/icon.png` 後重新建置。
@@ -55,9 +73,9 @@ AI Agent 的專屬指示與記憶放在各自的目錄（`.claude/` 等），不
 
 ### 介面文字
 
-- 所有使用者可見的文字都經 `spa_app::i18n::tr`／`trf` 取得；Slint 端使用 `Tr.get(Tr.revision, key)`。
+- 所有使用者可見的文字都經 `spa_app::i18n::tr`／`trf` 取得；Slint 端使用 `Tr.get("key")`。
 - 翻譯放在 `crates/spa-app/lang/zh-tw.lang` 與 `en.lang`，兩個檔案必須同時更新。測試會檢查兩邊的 key 與 `{name}` 等佔位符一致，也會檢查 Slint 與程式碼引用的 key 都存在。
-- 按鈕的懸浮說明放在 `tip.*`，在 Slint 寫成 `AppButton { tip: root.t("tip.xxx"); }`。
+- 按鈕的懸浮說明放在 `tip.*`，在 Slint 寫成 `AppButton { tip: Tr.get("tip.xxx"); }`。
 - 語系檔編譯進執行檔，修改後需重新編譯。
 
 ### 工作方式
@@ -67,7 +85,16 @@ AI Agent 的專屬指示與記憶放在各自的目錄（`.claude/` 等），不
 
 ## 啟動與打包
 
-開發需要 Rust stable（以 1.99 驗證）。Linux 另需 `libfontconfig1-dev libxkbcommon-dev libgtk-3-dev`。
+開發需要 Rust stable（以 1.99 驗證）。視窗以 Skia 繪製，第一次建置會下載預先編譯的 Skia 函式庫，並需要 clang（Windows 可安裝 LLVM 或 Visual Studio 的 Clang 元件）。Linux 所需的系統套件見 [CI 工作流程](../.github/workflows/build-prerelease.yml) 的安裝步驟。
+
+建置輸出預設在 `target/`。要放到其他磁碟時，在 repo 根目錄建立只對本機生效的 `.cargo/config.toml`（已列入 `.gitignore`）：
+
+```toml
+[build]
+target-dir = "D:/build/SmartPluginAssistant"
+```
+
+`build.ps1`／`build.sh` 以 `cargo metadata` 取得實際的輸出目錄，不需要另外修改。
 
 以 release 模式啟動：
 
@@ -89,7 +116,7 @@ bash ./run.sh
 bash ./build.sh
 ```
 
-建置腳本依序執行格式檢查、Clippy、全部測試與 release 建置，再把執行檔、`LICENSE`、`README.md` 與 `docs/` 複製到暫存目錄 `dist/.staging-<時間戳>/`，以隔離資料目錄執行打包後的 `--smoke` 檢查（輸出 `smoke-result.json`）。檢查通過後才把先前的 `dist/SmartPluginAssistant/` 改名移開、換上新產物，再刪除舊版；若程式正從 `dist/SmartPluginAssistant/` 執行，腳本會中止並提示先關閉程式（新產物留在暫存目錄，舊版不動）。腳本每次執行會先清掉前次失敗留下的 `.staging-*`／`.old-*`。`dist/` 只保留最新構建；需要比對兩個版本時，先自行把舊版複製到其他名稱的資料夾，腳本不會動 `dist/` 中的其他資料夾。檢查失敗時不動既有產物，失敗的套件留在暫存目錄。各平台必須在對應作業系統建置。
+建置腳本依序執行格式檢查、Clippy、全部測試與 release 建置，再把執行檔、`LICENSE`、`README.md`、`docs/` 與字型授權（`licenses/`）複製到暫存目錄 `dist/.staging-<時間戳>/`，以隔離資料目錄執行打包後的 `--smoke` 檢查（輸出 `smoke-result.json`）。檢查通過後才把先前的 `dist/SmartPluginAssistant/` 改名移開、換上新產物，再刪除舊版；若程式正從 `dist/SmartPluginAssistant/` 執行，腳本會中止並提示先關閉程式（新產物留在暫存目錄，舊版不動）。腳本每次執行會先清掉前次失敗留下的 `.staging-*`／`.old-*`。`dist/` 只保留最新構建；需要比對兩個版本時，先自行把舊版複製到其他名稱的資料夾，腳本不會動 `dist/` 中的其他資料夾。檢查失敗時不動既有產物，失敗的套件留在暫存目錄。各平台必須在對應作業系統建置。
 
 ## 自動建置
 
@@ -102,7 +129,9 @@ bash ./build.sh
 
 ## 資料儲存
 
-預設資料目錄為使用者目錄下的 `.smartpluginassistant-rust/`，可用 `--data-dir=<目錄>` 改變。目錄內的 `application.lock` 以檔案鎖防止兩個程式同時寫入。
+預設資料目錄為使用者目錄下的 `.config/smart-plugin-assistant/`，可用 `--data-dir=<目錄>` 改變。目錄內的 `application.lock` 以檔案鎖防止兩個程式同時寫入。
+
+舊版的預設位置是 `~/.smartpluginassistant-rust/`。使用預設位置啟動時，`spa_app::context::adopt_default_data_dir` 會在新位置不存在、舊位置存在時把整個資料夾改名搬過去；改名失敗（例如檔案被占用）就繼續使用舊位置，下次再試。開啟資料庫後，`rebase_managed_servers` 把實例紀錄中位於舊資料目錄下的伺服器路徑改成新位置（只在新資料夾存在、舊資料夾已不存在時改寫）。指定 `--data-dir` 時兩者都不執行。
 
 所有資料存放在單一 SQLite 資料庫 `spa.db`（bundled SQLite，WAL、`synchronous=FULL`、`foreign_keys=ON`、STRICT 資料表）：
 
@@ -116,7 +145,7 @@ bash ./build.sh
 
 ### 存檔格式版本
 
-`meta.schema_version` 是存檔格式版本，同步寫入 `PRAGMA user_version`；另記錄 `created_by`、`last_opened_by`、`created_at` 與 `migrated_at`。設定視窗會顯示目前版本。
+`meta.schema_version` 是存檔格式版本，同步寫入 `PRAGMA user_version`；另記錄 `created_by`、`last_opened_by`、`created_at` 與 `migrated_at`。設定的「資料與儲存」頁會顯示目前版本。
 
 | 版本 | 變更 |
 | --- | --- |
@@ -133,7 +162,7 @@ bash ./build.sh
 確認版本：
 
 ```powershell
-sqlite3 "$env:USERPROFILE\.smartpluginassistant-rust\spa.db" "PRAGMA user_version"
+sqlite3 "$env:USERPROFILE\.config\smart-plugin-assistant\spa.db" "PRAGMA user_version"
 ```
 
 ### 從 Sol 匯入

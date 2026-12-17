@@ -1,0 +1,343 @@
+// The installed-plugin table of the selected instance and its commands.
+import { LineEdit, ListView, ScrollView } from "std-widgets.slint";
+import { Theme, Tr } from "theme.slint";
+import { AppButton, TextButton, CheckMark, Card, EmptyState, MenuItem, MenuPanel } from "widgets.slint";
+import { SideScrollBar } from "scroll_bar.slint";
+import { Shell } from "shell.slint";
+
+export struct PluginRow {
+    file: string,
+    version: string,
+    source: string,
+    state: string,
+    update: string,
+    updated-at: string,
+    checked-at: string,
+    enabled: bool,
+    linked: bool,
+    has-update: bool,
+    checked: bool,
+}
+
+export struct ColumnRow { id: string, title: string, visible: bool, width: length }
+
+export global LibraryState {
+    in property <string> summary;
+    // No plugin files at all (not merely filtered out).
+    in property <bool> empty;
+    in property <int> selected-count;
+    in property <string> selected-text;
+    // Plugins with a newer release found by the last update check.
+    in property <int> update-count;
+    in property <[PluginRow]> plugins;
+    in-out property <string> filter;
+    in property <[ColumnRow]> columns;
+    // Checkbox, padding and the visible column widths; computed by the host.
+    in property <length> table-width;
+    // The open drop-down: 0 none, 1 local plugins, 2 export. Anchored under its button, at the
+    // button's right edge (window coordinates).
+    in-out property <int> menu;
+    in-out property <length> menu-x;
+    in-out property <length> menu-y;
+
+    callback filter-edited(text: string);
+    callback check(file: string, checked: bool);
+    callback check-all(checked: bool);
+    callback refresh();
+    callback import-jars();
+    callback link();
+    callback check-updates();
+    callback update(all: bool);
+    callback toggle();
+    callback remove();
+    callback export-as(script: bool);
+    // Live width while dragging, then a commit when the pointer is released.
+    callback column-drag(index: int, width: length);
+    callback column-resized(index: int);
+    callback column-visible(id: string, visible: bool);
+    callback columns-reset();
+
+    public pure function cell-text(plugin: PluginRow, id: string) -> string {
+        return id == "file" ? plugin.file
+            : id == "version" ? plugin.version
+            : id == "source" ? plugin.source
+            : id == "state" ? plugin.state
+            : id == "update" ? plugin.update
+            : id == "updated" ? plugin.updated-at
+            : plugin.checked-at;
+    }
+
+    public pure function cell-color(plugin: PluginRow, id: string) -> brush {
+        return id == "file" ? (plugin.enabled ? Theme.ink : Theme.muted)
+            : id == "state" ? (plugin.enabled ? Theme.ink : Theme.warning)
+            : id == "update" ? (plugin.has-update ? Theme.accent-ink : Theme.muted)
+            : id == "updated" || id == "checked" ? Theme.muted
+            : Theme.ink;
+    }
+}
+
+// The two drop-down menus of the page; placed by the window over everything else.
+export component LibraryMenus {
+    if LibraryState.menu == 1: MenuPanel {
+        width: root.width;
+        height: root.height;
+        anchor-x: LibraryState.menu-x;
+        anchor-y: LibraryState.menu-y;
+        panel-width: 360px;
+        dismissed => { LibraryState.menu = 0; }
+        MenuItem {
+            text: Tr.get("library.refresh");
+            detail: Tr.get("library.refresh_hint");
+            clicked => { LibraryState.menu = 0; LibraryState.refresh(); }
+        }
+        MenuItem {
+            text: Tr.get("library.import");
+            detail: Tr.get("library.import_hint");
+            clicked => { LibraryState.menu = 0; LibraryState.import-jars(); }
+        }
+        MenuItem {
+            text: Tr.get("library.link");
+            detail: Tr.get("library.link_hint");
+            clicked => { LibraryState.menu = 0; LibraryState.link(); }
+        }
+    }
+    if LibraryState.menu == 2: MenuPanel {
+        width: root.width;
+        height: root.height;
+        anchor-x: LibraryState.menu-x;
+        anchor-y: LibraryState.menu-y;
+        panel-width: 330px;
+        dismissed => { LibraryState.menu = 0; }
+        MenuItem {
+            text: Tr.get("library.export_zip");
+            detail: Tr.get("library.export_zip_hint");
+            clicked => { LibraryState.menu = 0; LibraryState.export-as(false); }
+        }
+        MenuItem {
+            text: Tr.get("library.export_script");
+            detail: Tr.get("library.export_script_hint");
+            clicked => { LibraryState.menu = 0; LibraryState.export-as(true); }
+        }
+    }
+}
+
+component HeaderText inherits Text {
+    color: Theme.muted;
+    font-size: 12px;
+    font-weight: 700;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component LibraryPage inherits VerticalLayout {
+    spacing: 10px;
+
+    // Commands for the whole library.
+    HorizontalLayout {
+        spacing: 8px;
+        LineEdit {
+            horizontal-stretch: 1;
+            placeholder-text: Tr.get("library.search");
+            text <=> LibraryState.filter;
+            edited(text) => { LibraryState.filter-edited(text); }
+        }
+        AppButton {
+            text: Tr.get("library.check");
+            tip: Tr.get("tip.check");
+            enabled: !Shell.busy;
+            clicked => { LibraryState.check-updates(); }
+        }
+        AppButton {
+            text: LibraryState.update-count > 0
+                ? Tr.get("library.update_all") + " (" + LibraryState.update-count + ")"
+                : Tr.get("library.update_all");
+            tip: Tr.get("tip.update_all");
+            primary: true;
+            enabled: !Shell.busy && LibraryState.update-count > 0;
+            clicked => { LibraryState.update(true); }
+        }
+        AppButton {
+            text: Tr.get("library.local");
+            dropdown: true;
+            tip: Tr.get("tip.local");
+            enabled: !Shell.busy;
+            clicked => {
+                LibraryState.menu-x = self.absolute-position.x + self.width;
+                LibraryState.menu-y = self.absolute-position.y + self.height + 4px;
+                LibraryState.menu = 1;
+            }
+        }
+        AppButton {
+            text: Tr.get("library.export");
+            dropdown: true;
+            tip: Tr.get("tip.export");
+            enabled: !Shell.busy;
+            clicked => {
+                LibraryState.menu-x = self.absolute-position.x + self.width;
+                LibraryState.menu-y = self.absolute-position.y + self.height + 4px;
+                LibraryState.menu = 2;
+            }
+        }
+    }
+
+    // The summary, replaced by the commands for the checked plugins while any are checked.
+    Rectangle {
+        height: 40px;
+        border-radius: 6px;
+        background: LibraryState.selected-count > 0 ? Theme.selection : transparent;
+        HorizontalLayout {
+            padding-left: LibraryState.selected-count > 0 ? 12px : 2px;
+            padding-right: 4px;
+            padding-top: 4px;
+            padding-bottom: 4px;
+            spacing: 8px;
+            Text {
+                horizontal-stretch: 1;
+                text: LibraryState.selected-count > 0 ? LibraryState.selected-text : LibraryState.summary;
+                color: LibraryState.selected-count > 0 ? Theme.ink : Theme.muted;
+                font-weight: LibraryState.selected-count > 0 ? 700 : 400;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if LibraryState.selected-count > 0: AppButton {
+                text: Tr.get("library.update");
+                tip: Tr.get("tip.update");
+                enabled: !Shell.busy;
+                clicked => { LibraryState.update(false); }
+            }
+            if LibraryState.selected-count > 0: AppButton {
+                text: Tr.get("library.toggle");
+                tip: Tr.get("tip.toggle");
+                enabled: !Shell.busy;
+                clicked => { LibraryState.toggle(); }
+            }
+            if LibraryState.selected-count > 0: AppButton {
+                text: Tr.get("library.remove");
+                tip: Tr.get("tip.remove");
+                danger: true;
+                enabled: !Shell.busy;
+                clicked => { LibraryState.remove(); }
+            }
+            if LibraryState.selected-count > 0: TextButton {
+                text: Tr.get("library.clear_selection");
+                ink: Theme.ink;
+                clicked => { LibraryState.check-all(false); }
+            }
+        }
+    }
+
+    Card {
+        vertical-stretch: 1;
+        clip: true;
+        HorizontalLayout {
+            padding: 1px;
+            // Columns have fixed widths; the table scrolls sideways when they exceed the view.
+            table-scroll := ScrollView {
+                horizontal-stretch: 1;
+                vertical-scrollbar-policy: always-off;
+                content-width: max(LibraryState.table-width, self.visible-width);
+                content-height: self.visible-height;
+                VerticalLayout {
+                    width: table-scroll.content-width;
+                    height: table-scroll.visible-height;
+                    Rectangle {
+                        height: 38px;
+                        background: Theme.raised;
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            CheckMark {
+                                width: 28px;
+                                state: LibraryState.selected-count == 0 ? 0
+                                    : LibraryState.selected-count >= LibraryState.plugins.length ? 2 : 1;
+                                toggled => { LibraryState.check-all(self.state != 2); }
+                            }
+                            Rectangle { width: 10px; }
+                            for column[i] in LibraryState.columns: Rectangle {
+                                width: column.visible ? column.width : 0px;
+                                visible: column.visible;
+                                HeaderText {
+                                    x: 8px;
+                                    width: max(0px, parent.width - 16px);
+                                    height: parent.height;
+                                    text: column.title;
+                                }
+                                Rectangle {
+                                    x: parent.width - 1px;
+                                    y: parent.height / 4;
+                                    width: 1px;
+                                    height: parent.height / 2;
+                                    background: resize.has-hover || resize.pressed ? Theme.accent-ink : Theme.border;
+                                }
+                                resize := TouchArea {
+                                    x: parent.width - 6px;
+                                    width: 10px;
+                                    mouse-cursor: col-resize;
+                                    moved => {
+                                        if (self.pressed) {
+                                            LibraryState.column-drag(i, column.width + self.mouse-x - self.pressed-x);
+                                        }
+                                    }
+                                    pointer-event(event) => {
+                                        if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                                            LibraryState.column-resized(i);
+                                        }
+                                    }
+                                }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                    }
+                    list := ListView {
+                        vertical-stretch: 1;
+                        vertical-scrollbar-policy: always-off;
+                        for plugin[i] in LibraryState.plugins: Rectangle {
+                            height: 40px;
+                            background: plugin.checked ? Theme.selection
+                                : row-touch.has-hover ? Theme.hover.with-alpha(0.5)
+                                : Math.mod(i, 2) == 1 ? Theme.stripe : transparent;
+                            row-touch := TouchArea {
+                                clicked => { LibraryState.check(plugin.file, !plugin.checked); }
+                            }
+                            HorizontalLayout {
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                CheckMark {
+                                    width: 28px;
+                                    state: plugin.checked ? 2 : 0;
+                                    toggled => { LibraryState.check(plugin.file, !plugin.checked); }
+                                }
+                                Rectangle { width: 10px; }
+                                for column in LibraryState.columns: Rectangle {
+                                    width: column.visible ? column.width : 0px;
+                                    visible: column.visible;
+                                    Text {
+                                        x: 8px;
+                                        width: max(0px, parent.width - 16px);
+                                        height: parent.height;
+                                        text: LibraryState.cell-text(plugin, column.id);
+                                        color: LibraryState.cell-color(plugin, column.id);
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                            }
+                        }
+                    }
+                }
+            }
+            SideScrollBar {
+                content-height: list.content-height;
+                visible-height: list.visible-height;
+                value <=> list.content-y;
+            }
+        }
+        if LibraryState.empty: EmptyState {
+            y: 38px;
+            height: parent.height - 38px;
+            title: Tr.get("library.empty");
+            detail: Tr.get("library.empty_hint");
+        }
+    }
+}

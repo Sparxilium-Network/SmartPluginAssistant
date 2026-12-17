@@ -118,7 +118,17 @@ mod tests {
 
     #[test]
     fn controller_keys_exist() {
-        assert_eq!(missing_keys(include_str!("controller.rs")), Vec::<String>::new());
+        for source in [
+            include_str!("controller/mod.rs"),
+            include_str!("controller/format.rs"),
+            include_str!("controller/instances.rs"),
+            include_str!("controller/library.rs"),
+            include_str!("controller/market.rs"),
+            include_str!("controller/plan.rs"),
+            include_str!("controller/preferences.rs"),
+        ] {
+            assert_eq!(missing_keys(source), Vec::<String>::new());
+        }
     }
 
     #[test]

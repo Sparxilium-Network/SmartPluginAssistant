@@ -19,6 +19,9 @@ target=$(cargo metadata --locked --format-version 1 --no-deps | sed -n 's/.*"tar
 test -n "$target"
 cp "$target/release/SmartPluginAssistant" LICENSE README.md "$staging/"
 cp -R docs "$staging/"
+# The embedded interface font is distributed under the SIL Open Font License.
+mkdir -p "$staging/licenses"
+cp assets/fonts/OFL.txt "$staging/licenses/NotoSansTC-OFL.txt"
 smoke=$(mktemp -d)
 if ! "$staging/SmartPluginAssistant" "--data-dir=$smoke" --smoke; then
     echo "Packaged smoke check failed; the previous package is unchanged and the failed one is in $staging" >&2

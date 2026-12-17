@@ -12,7 +12,9 @@ path = "src/main.rs"
 [dependencies]
 spa-app.workspace = true
 log.workspace = true
-slint = { version = "1", features = ["renderer-software", "software-renderer-systemfonts"] }
+# Skia draws the window (sharper text); the software renderer is kept for the offscreen
+# `--snapshot` probe. winit access is needed for the frameless window's move and resize.
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia", "renderer-software", "software-renderer-systemfonts", "accessibility", "unstable-winit-030"] }
 rfd = "0.15"
 open = "5"
 dirs = "6"
@@ -20,6 +22,6 @@ serde_json.workspace = true
 image.workspace = true
 
 [build-dependencies]
-slint-build = "1"
+slint-build = "1.19"
 image = { version = "0.25", default-features = false, features = ["png", "ico"] }
 winresource = "0.1"

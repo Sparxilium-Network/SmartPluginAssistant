@@ -1,6 +1,7 @@
 # 工作區測試與檢查
 
 ## 最新結果
+- 2026-12-17（介面重構後）：本機 Windows 11、Slint 1.19.1。`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace` 全部通過，共 61 個測試。新增 2 個：舊資料目錄搬移（含新位置已存在時不搬）與實例路徑改寫。翻譯 key 檢查改為涵蓋所有 `.slint` 與 `src/ui/*.rs`。
 - 2026-11-11：本機 Windows 11、Rust 1.99.1、Slint 1.18.1。`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace` 全部通過，共 59 個測試。debug `--smoke` 成功並產生 `logs/app.log`；`--snapshot` 完整跑完，設定截圖的快取上限 SpinBox 正常顯示 128。
 
 ## 涵蓋範圍（59 個，全部可重現、不連外部服務）
@@ -18,4 +19,5 @@
 - 應用層：匯出預設檔名（清理字元、空名稱用 server、腳本固定 deploy.sh）；探索清單去重與結束、設定遷移、欄位正規化；翻譯 key 與佔位符一致、引用的 key 存在；設定頁的平台清單與程式資訊（版本、AGPL-3.0-only、儲存庫網址）；headless Controller 流程（建立實例、預設瀏覽、失敗重試、續頁、清單結束、版本、安裝規劃、網址解析、確認後解除管理保留檔案、第二程序被鎖、欄位隱藏／寬度／重設且不能全隱藏）。
 
 ## 歷次數量
+- 2026-12-17 資料目錄搬移：61 個。
 - 2026-10-31：51 個。2026-11-06 SQLite：54 個。2026-11-06 表格欄位：57 個。2026-11-11 匯出檔名：58 個。2026-11-11 設定視窗：59 個。

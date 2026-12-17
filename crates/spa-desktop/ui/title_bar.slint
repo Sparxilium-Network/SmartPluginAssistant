@@ -1,0 +1,211 @@
+// The window draws its own title bar: the window has no system frame, so moving, resizing and
+// the minimize / maximize / close buttons are done here and carried out in Rust (winit).
+import { Theme, Tr } from "theme.slint";
+import { Icon } from "widgets.slint";
+
+export global WindowChrome {
+    // Kept in step with the window by the app.
+    in property <bool> maximized;
+    // Hands a held mouse button to the system to move the window.
+    callback drag();
+    callback minimize();
+    callback toggle-maximize();
+    // Goes through the same check as the system's close, so running work still blocks it.
+    callback close();
+    // Hands a held mouse button to the system to resize from an edge: 0 top, 1 bottom,
+    // 2 left, 3 right, 4 top-left, 5 top-right, 6 bottom-left, 7 bottom-right.
+    callback resize(edge: int);
+}
+
+// Empty title bar space: drag to move the window, double-click to maximize or restore.
+component DragArea inherits TouchArea {
+    // The drag starts on the first move, so a double-click is still seen as one.
+    property <bool> dragging;
+    pointer-event(event) => {
+        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+            self.dragging = false;
+        }
+    }
+    moved => {
+        if (self.pressed && !self.dragging) {
+            self.dragging = true;
+            WindowChrome.drag();
+        }
+    }
+    double-clicked => { WindowChrome.toggle-maximize(); }
+}
+
+// One of the window's main views, as a tab with an icon and a label.
+component ViewTab inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+    height: 28px;
+    horizontal-stretch: 0;
+    border-radius: 5px;
+    background: root.selected ? Theme.selection : touch.pressed ? Theme.hover : touch.has-hover ? Theme.raised : transparent;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 11px;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            Icon {
+                commands: root.icon;
+                color: root.selected ? Theme.accent-ink : Theme.muted;
+            }
+        }
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            color: root.selected ? Theme.ink : Theme.muted;
+            font-weight: root.selected ? 700 : 400;
+        }
+    }
+}
+
+component CaptionButton inherits Rectangle {
+    in property <string> label;
+    // A 10×10 drawing, stroked.
+    in property <string> icon;
+    in property <bool> danger;
+    callback clicked();
+    width: 46px;
+    background: touch.pressed ? (root.danger ? #c42b1c.darker(0.2) : Theme.hover)
+        : touch.has-hover ? (root.danger ? #c42b1c : Theme.raised) : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    Path {
+        width: 10px;
+        height: 10px;
+        viewbox-width: 10;
+        viewbox-height: 10;
+        commands: root.icon;
+        stroke: root.danger && touch.has-hover ? #ffffff : Theme.ink;
+        stroke-width: 1px;
+    }
+}
+
+export component TitleBar inherits Rectangle {
+    // 0 installed plugins, 1 discover, 2 settings.
+    in property <int> view;
+    // Shown at the right of the empty space, for example the selected instance.
+    in property <string> context;
+    callback view-chosen(view: int);
+    height: 40px;
+    background: Theme.surface;
+    DragArea { }
+    HorizontalLayout {
+        padding-left: 12px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                width: 20px;
+                height: 20px;
+                source: @image-url("@generated/window-icon.png");
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            HorizontalLayout {
+                spacing: 2px;
+                ViewTab {
+                    // three stacked blocks
+                    icon: "M 2.5 2.5 L 13.5 2.5 L 13.5 6 L 2.5 6 Z M 2.5 6 L 13.5 6 L 13.5 10 L 2.5 10 Z M 2.5 10 L 13.5 10 L 13.5 13.5 L 2.5 13.5 Z";
+                    text: Tr.get("tab.library");
+                    selected: root.view == 0;
+                    clicked => { root.view-chosen(0); }
+                }
+                ViewTab {
+                    // magnifier
+                    icon: "M 11 7 A 4 4 0 1 1 3 7 A 4 4 0 1 1 11 7 Z M 10 10 L 13.5 13.5";
+                    text: Tr.get("tab.market");
+                    selected: root.view == 1;
+                    clicked => { root.view-chosen(1); }
+                }
+                ViewTab {
+                    // gear: ring with eight teeth
+                    icon: "M 12 8 A 4 4 0 1 1 4 8 A 4 4 0 1 1 12 8 Z M 9.8 8 A 1.8 1.8 0 1 1 6.2 8 A 1.8 1.8 0 1 1 9.8 8 Z M 8 1.5 L 8 4 M 8 12 L 8 14.5 M 1.5 8 L 4 8 M 12 8 L 14.5 8 M 3.4 3.4 L 5.2 5.2 M 10.8 10.8 L 12.6 12.6 M 12.6 3.4 L 10.8 5.2 M 5.2 10.8 L 3.4 12.6";
+                    text: Tr.get("settings.menu");
+                    selected: root.view == 2;
+                    clicked => { root.view-chosen(2); }
+                }
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.context;
+            color: Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+            overflow: elide;
+        }
+        Rectangle { width: 4px; }
+        CaptionButton {
+            label: Tr.get("window.minimize");
+            icon: "M 0 5 L 10 5";
+            clicked => { WindowChrome.minimize(); }
+        }
+        CaptionButton {
+            label: WindowChrome.maximized ? Tr.get("window.restore") : Tr.get("window.maximize");
+            // Restore shows two overlapping windows.
+            icon: WindowChrome.maximized ? "M 0.5 2.5 L 7.5 2.5 L 7.5 9.5 L 0.5 9.5 Z M 2.5 2.5 L 2.5 0.5 L 9.5 0.5 L 9.5 7.5 L 7.5 7.5"
+                : "M 0.5 0.5 L 9.5 0.5 L 9.5 9.5 L 0.5 9.5 Z";
+            clicked => { WindowChrome.toggle-maximize(); }
+        }
+        CaptionButton {
+            label: Tr.get("window.close");
+            icon: "M 0 0 L 10 10 M 10 0 L 0 10";
+            danger: true;
+            clicked => { WindowChrome.close(); }
+        }
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border;
+    }
+}
+
+component Edge inherits TouchArea {
+    in property <int> edge;
+    pointer-event(event) => {
+        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+            WindowChrome.resize(root.edge);
+        }
+    }
+}
+
+// Thin grips along the window's edges and corners for resizing, and a 1px outline, since the
+// window has no system frame. Placed over everything else; none when maximized.
+export component WindowEdges {
+    property <length> grip: 5px;
+    property <length> corner: 10px;
+    if !WindowChrome.maximized: Rectangle {
+        border-width: 1px;
+        border-color: Theme.border;
+    }
+    if !WindowChrome.maximized: Edge { edge: 0; x: root.corner; y: 0; width: root.width - 2 * root.corner; height: root.grip; mouse-cursor: ns-resize; }
+    if !WindowChrome.maximized: Edge { edge: 1; x: root.corner; y: root.height - root.grip; width: root.width - 2 * root.corner; height: root.grip; mouse-cursor: ns-resize; }
+    if !WindowChrome.maximized: Edge { edge: 2; x: 0; y: root.corner; width: root.grip; height: root.height - 2 * root.corner; mouse-cursor: ew-resize; }
+    if !WindowChrome.maximized: Edge { edge: 3; x: root.width - root.grip; y: root.corner; width: root.grip; height: root.height - 2 * root.corner; mouse-cursor: ew-resize; }
+    if !WindowChrome.maximized: Edge { edge: 4; x: 0; y: 0; width: root.corner; height: root.corner; mouse-cursor: nwse-resize; }
+    if !WindowChrome.maximized: Edge { edge: 5; x: root.width - root.corner; y: 0; width: root.corner; height: root.corner; mouse-cursor: nesw-resize; }
+    if !WindowChrome.maximized: Edge { edge: 6; x: 0; y: root.height - root.corner; width: root.corner; height: root.corner; mouse-cursor: nesw-resize; }
+    if !WindowChrome.maximized: Edge { edge: 7; x: root.width - root.corner; y: root.height - root.corner; width: root.corner; height: root.corner; mouse-cursor: nwse-resize; }
+}

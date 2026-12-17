@@ -1,0 +1,30 @@
+// State of the window frame: the status line, the main views and the dialogs drawn over them.
+
+export global Shell {
+    // A workspace mutation is running; mutating controls are disabled meanwhile.
+    in property <bool> busy;
+    in property <string> status;
+    // 0 installed plugins, 1 discover, 2 settings.
+    in property <int> view;
+    callback view-chosen(view: int);
+}
+
+export global Dialogs {
+    // "", "instance", "confirm", "plan", "url"
+    in-out property <string> kind;
+    in property <string> confirm-text;
+    // Messages sit above every other dialog so an error never discards a form in progress.
+    in-out property <bool> message-open;
+    in property <string> message-title;
+    in property <string> message-text;
+    in property <bool> message-error;
+    in property <string> plan-summary;
+    in property <string> plan-manual;
+    in property <bool> plan-needs-confirm;
+    in-out property <bool> plan-accepted;
+    in-out property <string> url-text;
+    callback confirm-answer(accepted: bool);
+    callback plan-install();
+    callback plan-cancel();
+    callback url-submit(text: string);
+}

@@ -1,0 +1,52 @@
+// The small dialogs: a yes / no question, a project address, and a message.
+import { LineEdit } from "std-widgets.slint";
+import { Theme, Tr } from "../theme.slint";
+import { AppButton, Modal, Note, TextBlock } from "../widgets.slint";
+import { Dialogs } from "../shell.slint";
+
+export component ConfirmDialog inherits Modal {
+    title: Tr.get("app.title");
+    function answer(accepted: bool) {
+        Dialogs.kind = "";
+        Dialogs.confirm-answer(accepted);
+    }
+    dismissed => { self.answer(false); }
+    TextBlock { text: Dialogs.confirm-text; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        AppButton { text: Tr.get("button.cancel"); clicked => { root.answer(false); } }
+        AppButton { text: Tr.get("button.confirm"); primary: true; clicked => { root.answer(true); } }
+    }
+}
+
+export component UrlDialog inherits Modal {
+    title: Tr.get("market.url_title");
+    function submit() {
+        Dialogs.kind = "";
+        Dialogs.url-submit(Dialogs.url-text);
+    }
+    dismissed => { Dialogs.kind = ""; }
+    Note { text: Tr.get("market.url_hint"); }
+    LineEdit {
+        text <=> Dialogs.url-text;
+        placeholder-text: "https://modrinth.com/plugin/…";
+        accepted => { root.submit(); }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        AppButton { text: Tr.get("button.cancel"); clicked => { Dialogs.kind = ""; } }
+        AppButton { text: Tr.get("button.confirm"); primary: true; clicked => { root.submit(); } }
+    }
+}
+
+export component MessageDialog inherits Modal {
+    title: Dialogs.message-title;
+    dismissed => { Dialogs.message-open = false; }
+    TextBlock { text: Dialogs.message-text; color: Dialogs.message-error ? Theme.error : Theme.ink; }
+    HorizontalLayout {
+        alignment: end;
+        AppButton { text: Tr.get("button.close"); primary: true; clicked => { Dialogs.message-open = false; } }
+    }
+}

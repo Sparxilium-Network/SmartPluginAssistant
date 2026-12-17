@@ -1,0 +1,128 @@
+// Creating an instance or changing an existing one's name and target environment.
+import { LineEdit, ComboBox, ScrollView } from "std-widgets.slint";
+import { Theme, Tr } from "../theme.slint";
+import { AppButton, Check, Modal, Note, Caption } from "../widgets.slint";
+import { Shell, Dialogs } from "../shell.slint";
+
+export struct ChoiceRow { name: string, checked: bool }
+
+export global InstanceDialogState {
+    in property <bool> editing;
+    in-out property <string> name;
+    in-out property <string> directory;
+    in-out property <bool> prerelease;
+    in property <[string]> loaders;
+    in property <[string]> versions;
+    in-out property <int> loader-index: -1;
+    in-out property <int> version-index: -1;
+    // Other loaders whose plugins are also accepted.
+    in property <[ChoiceRow]> extras;
+    in property <string> status;
+    in property <bool> loading;
+    in property <bool> failed;
+
+    callback browse();
+    callback save();
+    callback cancel();
+    callback refresh();
+    callback loader-changed(loader: string);
+    callback extra-toggled(index: int, checked: bool);
+}
+
+export component InstanceDialog inherits Modal {
+    title: InstanceDialogState.editing ? Tr.get("instance.dialog_edit") : Tr.get("instance.dialog_new");
+    panel-width: 620px;
+    click-dismiss: false;
+    function cancel() {
+        Dialogs.kind = "";
+        InstanceDialogState.cancel();
+    }
+    dismissed => { self.cancel(); }
+    Caption { text: Tr.get("instance.name"); }
+    LineEdit { text <=> InstanceDialogState.name; placeholder-text: Tr.get("instance.name_hint"); }
+    Caption { text: Tr.get("instance.directory"); }
+    HorizontalLayout {
+        spacing: 8px;
+        LineEdit {
+            horizontal-stretch: 1;
+            text <=> InstanceDialogState.directory;
+            enabled: !InstanceDialogState.editing;
+            placeholder-text: Tr.get("instance.directory_hint");
+        }
+        if !InstanceDialogState.editing: AppButton { text: Tr.get("instance.browse"); clicked => { InstanceDialogState.browse(); } }
+    }
+    if InstanceDialogState.editing: Note { text: Tr.get("instance.directory_fixed"); }
+    HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 6px;
+            Caption { text: Tr.get("instance.loader"); }
+            ComboBox {
+                model: InstanceDialogState.loaders;
+                enabled: !InstanceDialogState.loading && InstanceDialogState.loaders.length > 0;
+                current-index <=> InstanceDialogState.loader-index;
+                selected(value) => { InstanceDialogState.loader-changed(value); }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 6px;
+            Caption { text: Tr.get("instance.mc"); }
+            ComboBox {
+                model: InstanceDialogState.versions;
+                enabled: !InstanceDialogState.loading && InstanceDialogState.versions.length > 0;
+                current-index <=> InstanceDialogState.version-index;
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 8px;
+        Note {
+            horizontal-stretch: 1;
+            text: InstanceDialogState.status;
+            color: InstanceDialogState.failed ? Theme.error : Theme.muted;
+            vertical-alignment: center;
+        }
+        AppButton { text: Tr.get("instance.catalog_refresh"); enabled: !InstanceDialogState.loading; clicked => { InstanceDialogState.refresh(); } }
+    }
+    Caption { text: Tr.get("instance.extra"); }
+    Note { text: Tr.get("instance.extra_hint"); }
+    Rectangle {
+        height: 116px;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.background;
+        ScrollView {
+            x: 1px;
+            y: 1px;
+            width: parent.width - 2px;
+            height: parent.height - 2px;
+            VerticalLayout {
+                padding: 8px;
+                padding-left: 10px;
+                spacing: 4px;
+                alignment: start;
+                for extra[i] in InstanceDialogState.extras: Check {
+                    text: extra.name;
+                    checked: extra.checked;
+                    changed(checked) => { InstanceDialogState.extra-toggled(i, checked); }
+                }
+            }
+        }
+    }
+    Note { text: Tr.get("instance.compat_hint"); color: Theme.warning; }
+    Check { text: Tr.get("instance.prerelease"); checked <=> InstanceDialogState.prerelease; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        AppButton { text: Tr.get("button.cancel"); clicked => { root.cancel(); } }
+        AppButton {
+            text: InstanceDialogState.editing ? Tr.get("button.save") : Tr.get("button.create");
+            primary: true;
+            enabled: !Shell.busy && !InstanceDialogState.loading && InstanceDialogState.loader-index >= 0 && InstanceDialogState.version-index >= 0;
+            clicked => { InstanceDialogState.save(); }
+        }
+    }
+}

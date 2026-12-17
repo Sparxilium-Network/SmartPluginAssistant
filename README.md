@@ -1,6 +1,6 @@
 # Smart Plugin Assistant
 
-> 最後修改：2026-11-12 ｜ 基於 commit：`4456339`
+> 最後修改：2026-12-17 ｜ 基於 commit：`7984f0f`
 
 Minecraft 伺服器插件管理桌面程式，內建市場為 **Modrinth** 與 **PaperMC Hangar**。
 
@@ -16,7 +16,7 @@ Minecraft 伺服器插件管理桌面程式，內建市場為 **Modrinth** 與 *
 
 
 - Windows：執行 `SmartPluginAssistant.exe`。
-- Linux／macOS：執行 `SmartPluginAssistant`。Linux 需要圖形桌面與 fontconfig、xkbcommon、GTK 3 等系統函式庫。macOS 執行檔未簽署，第一次執行需在「系統設定 › 隱私權與安全性」允許。
+- Linux／macOS：執行 `SmartPluginAssistant`。Linux 需要圖形桌面（支援 OpenGL 或 Vulkan）與 fontconfig、xkbcommon、GTK 3 等系統函式庫。macOS 執行檔未簽署，第一次執行需在「系統設定 › 隱私權與安全性」允許。
 
 從原始碼執行需要 Rust stable：
 
@@ -58,8 +58,10 @@ bash ./run.sh
 ### 介面
 
 - 滑鼠停在按鈕上約 0.6 秒會顯示說明，告訴你這個操作會做什麼、會不會連網或改動檔案；停用中的按鈕也會顯示。
-- 繁體中文／英文介面、深色／淺色主題與青綠／藍／紫主色。
-- 「設定」按鈕在視窗左上角。設定視窗左側是分類，右側是內容：偏好設定（外觀與語言、已安裝插件表格、插件圖片）、資料與儲存、平台插件模組與關於本程式。變更會立即套用並自動儲存。
+- 視窗頂端的標題列可切換「已安裝插件」「探索插件」「設定」三個畫面，也可拖曳移動視窗；左側是伺服器實例清單。
+- 勾選表格中的插件後，表格上方會出現針對選取項目的操作（更新、啟用／停用、移除）。
+- 繁體中文／英文介面；主題可選跟隨系統、淺色或深色，主色可選青綠／藍／紫。介面內建 Noto Sans TC 字型，不依賴系統字型。
+- 「設定」畫面左側是分類，右側是內容：偏好設定（外觀與語言、已安裝插件表格、插件圖片）、資料與儲存、平台插件模組與關於本程式。變更會立即套用並自動儲存。
 
 ## 安全設計
 
@@ -71,10 +73,10 @@ bash ./run.sh
 
 ## 資料位置
 
-預設資料目錄為使用者目錄下的 `.smartpluginassistant-rust/`。JavaFX 版使用 `.smartpluginassistant/`，兩者分開存放、互不影響：
+預設資料目錄為使用者目錄下的 `.config/smart-plugin-assistant/`（Windows 為 `C:\Users\<使用者>\.config\smart-plugin-assistant\`）。JavaFX 版使用 `.smartpluginassistant/`，兩者分開存放、互不影響：
 
 ```text
-.smartpluginassistant-rust/
+.config/smart-plugin-assistant/
 ├── spa.db               # 實例、插件來源紀錄、設定、環境清單快取與存檔版本
 ├── spa.db.v<N>-*.bak    # 升級存檔格式前自動建立的備份
 ├── cache/images/        # 插件圖片快取，可在設定中清理
@@ -82,7 +84,8 @@ bash ./run.sh
 └── logs/                # 應用程式日誌
 ```
 
-- 設定視窗會顯示存檔格式版本（目前為 2），並可開啟資料目錄。
+- 舊版使用的 `.smartpluginassistant-rust/` 會在第一次啟動時自動搬到新位置（新位置已有資料時不搬）；放在資料目錄內的伺服器資料夾會一起移動。
+- 「設定 › 資料與儲存」會顯示存檔格式版本（目前為 2），並可開啟資料目錄。
 - 程式較新版本建立的資料庫不會被開啟或修改，請更新程式。
 - 升級存檔格式前會先自動備份。
 - 第一次啟動時，若資料目錄中有 Smart Plugin Assistant Sol 格式的 JSON 資料，會一次匯入；原始檔案不會被修改或刪除。

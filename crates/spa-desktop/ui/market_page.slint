@@ -1,0 +1,282 @@
+// Discovery: the project list of a source on the left, the chosen project and its releases on
+// the right.
+import { LineEdit, ComboBox, ListView, Spinner } from "std-widgets.slint";
+import { Theme, Tr } from "theme.slint";
+import { AppButton, TextButton, Check, Card, Badge, Artwork, Note, Caption, Heading, TextBlock, EmptyState } from "widgets.slint";
+import { SideScrollBar } from "scroll_bar.slint";
+import { Shell, Dialogs } from "shell.slint";
+
+export struct CardRow {
+    key: string,
+    title: string,
+    author: string,
+    description: string,
+    provider: string,
+    initial: string,
+    icon-url: string,
+    loaded: bool,
+    artwork: image,
+}
+
+export struct DetailData {
+    visible: bool,
+    title: string,
+    author: string,
+    provider: string,
+    description: string,
+    initial: string,
+    icon-url: string,
+    loaded: bool,
+    artwork: image,
+    // Purchase or download happens on the official website.
+    external: bool,
+}
+
+export struct ReleaseRow { label: string, detail: string, notice: string, verified: bool, installable: bool }
+
+export global MarketState {
+    in property <[string]> sources;
+    in-out property <int> source-index: 0;
+    in-out property <string> query;
+    in property <[CardRow]> cards;
+    in-out property <int> selected-card: -1;
+    in property <string> status;
+    in property <bool> loading;
+    in property <bool> failed;
+    in property <bool> can-load-more;
+    in property <DetailData> detail;
+    in property <[ReleaseRow]> releases;
+    // 0 none, 1 loading, 2 ready, 3 failed
+    in property <int> releases-state;
+    in property <string> releases-error;
+    in-out property <int> selected-release: -1;
+    in-out property <bool> include-optional;
+
+    callback set-source(index: int);
+    callback search(query: string);
+    callback load-more();
+    callback retry();
+    callback select-card(index: int);
+    callback retry-releases();
+    callback open-page();
+    callback review(release: int, optional: bool);
+}
+
+component ProjectList inherits VerticalLayout {
+    spacing: 10px;
+    HorizontalLayout {
+        spacing: 8px;
+        ComboBox {
+            width: 132px;
+            model: MarketState.sources;
+            current-index <=> MarketState.source-index;
+            selected => { MarketState.set-source(self.current-index); }
+        }
+        LineEdit {
+            horizontal-stretch: 1;
+            placeholder-text: Tr.get("market.search_hint");
+            text <=> MarketState.query;
+            accepted(text) => { MarketState.search(text); }
+        }
+        AppButton {
+            text: Tr.get("market.search");
+            primary: true;
+            clicked => { MarketState.search(MarketState.query); }
+        }
+    }
+    HorizontalLayout {
+        height: 28px;
+        spacing: 8px;
+        if MarketState.loading: VerticalLayout {
+            alignment: center;
+            Spinner { indeterminate: true; width: 16px; height: 16px; }
+        }
+        Note {
+            horizontal-stretch: 1;
+            text: MarketState.status;
+            color: MarketState.failed ? Theme.error : Theme.muted;
+            vertical-alignment: center;
+            wrap: no-wrap;
+            overflow: elide;
+        }
+        TextButton {
+            text: Tr.get("market.url");
+            clicked => {
+                Dialogs.url-text = "";
+                Dialogs.kind = "url";
+            }
+        }
+    }
+    Card {
+        vertical-stretch: 1;
+        clip: true;
+        HorizontalLayout {
+            padding: 1px;
+            list := ListView {
+                horizontal-stretch: 1;
+                vertical-scrollbar-policy: always-off;
+                changed content-y => {
+                    if (MarketState.can-load-more && self.content-height + self.content-y - self.visible-height < 300px) {
+                        MarketState.load-more();
+                    }
+                }
+                for card[i] in MarketState.cards: Rectangle {
+                    height: 74px;
+                    background: i == MarketState.selected-card ? Theme.selection : card-touch.has-hover ? Theme.hover.with-alpha(0.5) : transparent;
+                    HorizontalLayout {
+                        padding: 9px;
+                        padding-left: 12px;
+                        spacing: 12px;
+                        Artwork {
+                            width: 56px;
+                            height: 56px;
+                            source: card.artwork;
+                            loaded: card.loaded;
+                            initial: card.initial;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 1px;
+                            Text { text: card.title; color: Theme.ink; font-weight: 700; font-size: 14px; overflow: elide; }
+                            Text { text: card.author + " · " + card.provider; color: Theme.muted; font-size: 11px; overflow: elide; }
+                            Text { text: card.description; color: Theme.muted; font-size: 12px; overflow: elide; }
+                        }
+                    }
+                    card-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            MarketState.selected-card = i;
+                            MarketState.selected-release = -1;
+                            MarketState.select-card(i);
+                        }
+                    }
+                }
+            }
+            SideScrollBar {
+                content-height: list.content-height;
+                visible-height: list.visible-height;
+                value <=> list.content-y;
+            }
+        }
+    }
+    if MarketState.failed: AppButton { text: Tr.get("market.load_retry"); horizontal-stretch: 1; clicked => { MarketState.retry(); } }
+    if !MarketState.failed && MarketState.can-load-more: AppButton { text: Tr.get("market.load_more"); horizontal-stretch: 1; clicked => { MarketState.load-more(); } }
+}
+
+component ProjectDetail inherits VerticalLayout {
+    property <bool> has-release: MarketState.selected-release >= 0 && MarketState.selected-release < MarketState.releases.length;
+    padding: 20px;
+    spacing: 12px;
+    HorizontalLayout {
+        spacing: 14px;
+        Artwork {
+            width: 76px;
+            height: 76px;
+            source: MarketState.detail.artwork;
+            loaded: MarketState.detail.loaded;
+            initial: MarketState.detail.initial;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 6px;
+            Heading { text: MarketState.detail.title; font-size: 22px; }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                Badge { text: MarketState.detail.provider; }
+                Text { text: MarketState.detail.author; color: Theme.muted; vertical-alignment: center; overflow: elide; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            AppButton { text: Tr.get("button.open"); clicked => { MarketState.open-page(); } }
+        }
+    }
+    Caption { text: Tr.get("market.description"); }
+    TextBlock { text: MarketState.detail.description; max-height: 96px; }
+    if MarketState.detail.external: Note { text: Tr.get("market.external"); color: Theme.warning; font-size: 13px; }
+    Caption { text: Tr.get("market.versions"); }
+    if MarketState.releases-state == 1: HorizontalLayout {
+        spacing: 8px;
+        alignment: start;
+        Spinner { indeterminate: true; width: 16px; height: 16px; }
+        Note { text: Tr.get("market.loading"); vertical-alignment: center; }
+    }
+    if MarketState.releases-state == 3: VerticalLayout {
+        spacing: 8px;
+        Text { text: MarketState.releases-error; color: Theme.error; wrap: word-wrap; }
+        HorizontalLayout { alignment: start; AppButton { text: Tr.get("market.retry"); clicked => { MarketState.retry-releases(); } } }
+    }
+    if MarketState.releases-state == 2 && MarketState.releases.length == 0: Note { text: Tr.get("market.no_release"); font-size: 13px; }
+    Rectangle {
+        vertical-stretch: 1;
+        min-height: 120px;
+        border-radius: 6px;
+        border-width: 1px;
+        border-color: Theme.border;
+        background: Theme.background;
+        clip: true;
+        HorizontalLayout {
+            padding: 1px;
+            releases := ListView {
+                horizontal-stretch: 1;
+                vertical-scrollbar-policy: always-off;
+                for release[i] in MarketState.releases: Rectangle {
+                    height: 50px;
+                    background: i == MarketState.selected-release ? Theme.selection : release-touch.has-hover ? Theme.hover.with-alpha(0.5) : transparent;
+                    VerticalLayout {
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        alignment: center;
+                        spacing: 1px;
+                        Text { text: release.label; color: Theme.ink; font-weight: 700; overflow: elide; }
+                        Text { text: release.detail; color: release.verified ? Theme.muted : Theme.warning; font-size: 11px; overflow: elide; }
+                    }
+                    release-touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { MarketState.selected-release = i; }
+                    }
+                }
+            }
+            SideScrollBar {
+                content-height: releases.content-height;
+                visible-height: releases.visible-height;
+                value <=> releases.content-y;
+            }
+        }
+    }
+    if root.has-release: Note {
+        text: MarketState.releases[MarketState.selected-release].installable
+            ? MarketState.releases[MarketState.selected-release].notice
+            : Tr.get("market.manual_download");
+        color: MarketState.releases[MarketState.selected-release].verified ? Theme.muted : Theme.warning;
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        Check { text: Tr.get("market.optional"); checked <=> MarketState.include-optional; }
+        Rectangle { horizontal-stretch: 1; }
+        AppButton {
+            text: Tr.get("market.install");
+            primary: true;
+            enabled: !Shell.busy && root.has-release && MarketState.releases[MarketState.selected-release].installable;
+            clicked => { MarketState.review(MarketState.selected-release, MarketState.include-optional); }
+        }
+    }
+}
+
+export component MarketPage inherits HorizontalLayout {
+    spacing: 16px;
+    ProjectList {
+        width: 420px;
+    }
+    Card {
+        horizontal-stretch: 1;
+        if !MarketState.detail.visible: EmptyState {
+            padding: 24px;
+            title: Tr.get("market.title");
+            detail: Tr.get("market.hint") + "\n" + Tr.get("market.select");
+        }
+        if MarketState.detail.visible: ProjectDetail { }
+    }
+}

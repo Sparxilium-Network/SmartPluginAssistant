@@ -1,0 +1,318 @@
+// The settings view: the pages on the left and the chosen page on the right. Every change is
+// applied and saved at once.
+import { ComboBox, SpinBox, ScrollView } from "std-widgets.slint";
+import { Theme, Tr } from "theme.slint";
+import { AppButton, Check, Card, Badge, Note, Heading, SectionTitle, FormRow } from "widgets.slint";
+import { LibraryState } from "library_page.slint";
+
+export struct ProviderRow { name: string, id: string, homepage: string }
+
+export global SettingsState {
+    // "appearance", "columns", "images", "storage", "providers", "about"
+    in-out property <string> page: "appearance";
+    // Indexes into `settings::THEMES`, `ACCENTS` and `LANGUAGES`.
+    in-out property <int> theme-index;
+    in-out property <int> accent-index;
+    in-out property <int> language-index;
+    in-out property <bool> images;
+    in-out property <int> cache-mb: 128;
+    // Bounds come from `spa_app::settings::IMAGE_CACHE_MB`.
+    in property <int> cache-mb-min: 16;
+    in property <int> cache-mb-max: 512;
+    in property <string> usage;
+    in property <string> storage;
+    in property <[ProviderRow]> providers;
+    in property <string> about-version;
+    in property <string> about-license;
+    in property <string> about-repository;
+
+    callback save();
+    callback clear-cache();
+    callback open-data();
+    // Opens an https:// address shown on these pages in the default browser.
+    callback open-link(url: string);
+
+    public pure function title(page: string) -> string {
+        return page == "appearance" ? Tr.get("settings.page.appearance")
+            : page == "columns" ? Tr.get("settings.page.columns")
+            : page == "images" ? Tr.get("settings.page.images")
+            : page == "storage" ? Tr.get("settings.page.storage")
+            : page == "providers" ? Tr.get("settings.page.providers")
+            : Tr.get("settings.page.about");
+    }
+}
+
+component NavItem inherits Rectangle {
+    in property <string> page;
+    property <bool> active: SettingsState.page == root.page;
+    height: 34px;
+    border-radius: 6px;
+    background: root.active ? Theme.navy-selected : touch.has-hover ? Theme.navy-hover : transparent;
+    accessible-role: list-item;
+    accessible-label: label.text;
+    accessible-action-default => { SettingsState.page = root.page; }
+    label := Text {
+        x: 14px;
+        width: parent.width - 26px;
+        text: SettingsState.title(root.page);
+        color: Theme.sidebar-text;
+        font-weight: root.active ? 700 : 400;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { SettingsState.page = root.page; }
+    }
+}
+
+component NavCaption inherits Text {
+    height: 26px;
+    color: Theme.sidebar-muted;
+    font-size: 11px;
+    font-weight: 700;
+    vertical-alignment: center;
+}
+
+component Indented inherits HorizontalLayout {
+    padding-left: 16px;
+    alignment: start;
+    @children
+}
+
+component AppearancePage inherits VerticalLayout {
+    spacing: 12px;
+    alignment: start;
+    SectionTitle { text: Tr.get("settings.appearance"); }
+    FormRow {
+        label: Tr.get("settings.theme");
+        ComboBox {
+            width: 220px;
+            model: [Tr.get("settings.theme.system"), Tr.get("settings.theme.light"), Tr.get("settings.theme.dark")];
+            current-index <=> SettingsState.theme-index;
+            selected => { SettingsState.save(); }
+        }
+    }
+    FormRow {
+        label: Tr.get("settings.accent");
+        ComboBox {
+            width: 220px;
+            model: [Tr.get("settings.accent.teal"), Tr.get("settings.accent.blue"), Tr.get("settings.accent.violet")];
+            current-index <=> SettingsState.accent-index;
+            selected => { SettingsState.save(); }
+        }
+    }
+    SectionTitle { text: Tr.get("settings.language"); }
+    FormRow {
+        label: Tr.get("language.label");
+        ComboBox {
+            width: 220px;
+            model: [Tr.get("language.zh-tw"), Tr.get("language.en")];
+            current-index <=> SettingsState.language-index;
+            selected => { SettingsState.save(); }
+        }
+    }
+}
+
+component ColumnsPage inherits VerticalLayout {
+    spacing: 12px;
+    alignment: start;
+    SectionTitle { text: Tr.get("settings.section.columns"); }
+    HorizontalLayout {
+        padding-left: 16px;
+        Note { text: Tr.get("columns.hint"); }
+    }
+    // Three columns of check boxes; column k shows every third entry from k.
+    HorizontalLayout {
+        padding-left: 16px;
+        spacing: 12px;
+        alignment: start;
+        for k in 3: VerticalLayout {
+            width: 190px;
+            alignment: start;
+            for column[i] in LibraryState.columns: Rectangle {
+                height: Math.mod(i, 3) == k ? 32px : 0px;
+                visible: Math.mod(i, 3) == k;
+                Check {
+                    x: 0;
+                    width: parent.width;
+                    text: column.title;
+                    checked: column.visible;
+                    changed(checked) => { LibraryState.column-visible(column.id, checked); }
+                }
+            }
+        }
+    }
+    Indented {
+        AppButton { text: Tr.get("columns.reset"); clicked => { LibraryState.columns-reset(); } }
+    }
+}
+
+component ImagesPage inherits VerticalLayout {
+    spacing: 12px;
+    alignment: start;
+    SectionTitle { text: Tr.get("settings.images"); }
+    Indented {
+        Check {
+            text: Tr.get("settings.images_enabled");
+            checked <=> SettingsState.images;
+            changed => { SettingsState.save(); }
+        }
+    }
+    FormRow {
+        label: Tr.get("settings.cache_limit");
+        SpinBox {
+            width: 160px;
+            minimum: SettingsState.cache-mb-min;
+            maximum: SettingsState.cache-mb-max;
+            value <=> SettingsState.cache-mb;
+            edited => { SettingsState.save(); }
+        }
+    }
+    HorizontalLayout {
+        padding-left: 16px;
+        Note { text: Tr.get("settings.cache_hint"); }
+    }
+    HorizontalLayout {
+        padding-left: 16px;
+        Text { text: SettingsState.usage; color: Theme.ink; wrap: word-wrap; }
+    }
+    Indented {
+        AppButton { text: Tr.get("settings.cache_clear"); tip: Tr.get("tip.cache_clear"); danger: true; clicked => { SettingsState.clear-cache(); } }
+    }
+}
+
+component StoragePage inherits VerticalLayout {
+    spacing: 12px;
+    alignment: start;
+    SectionTitle { text: Tr.get("settings.section.storage"); }
+    HorizontalLayout {
+        padding-left: 16px;
+        Text { text: SettingsState.storage; color: Theme.ink; wrap: word-wrap; }
+    }
+    Indented {
+        AppButton { text: Tr.get("settings.data_folder"); tip: Tr.get("tip.data_folder"); clicked => { SettingsState.open-data(); } }
+    }
+}
+
+component ProvidersPage inherits VerticalLayout {
+    spacing: 12px;
+    alignment: start;
+    SectionTitle { text: Tr.get("settings.section.providers"); }
+    for provider in SettingsState.providers: Card {
+        height: 64px;
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 12px;
+            spacing: 12px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 3px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: provider.name; color: Theme.ink; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+                    Badge { text: provider.id; }
+                }
+                Text { text: provider.homepage; color: Theme.muted; font-size: 12px; overflow: elide; }
+            }
+            VerticalLayout {
+                alignment: center;
+                AppButton { text: Tr.get("providers.homepage"); clicked => { SettingsState.open-link(provider.homepage); } }
+            }
+        }
+    }
+    Note { text: Tr.get("providers.hint"); }
+}
+
+component AboutPage inherits VerticalLayout {
+    spacing: 12px;
+    alignment: start;
+    HorizontalLayout {
+        spacing: 14px;
+        alignment: start;
+        Image {
+            source: @image-url("@generated/window-icon.png");
+            width: 56px;
+            height: 56px;
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            Text { text: Tr.get("app.title"); color: Theme.ink; font-size: 20px; font-weight: 700; }
+            Text { text: Tr.get("about.version") + " " + SettingsState.about-version; color: Theme.muted; }
+        }
+    }
+    Note { text: Tr.get("about.description"); font-size: 13px; }
+    SectionTitle { text: Tr.get("settings.page.about"); }
+    FormRow {
+        label: Tr.get("about.version");
+        Text { text: SettingsState.about-version; color: Theme.ink; vertical-alignment: center; }
+    }
+    FormRow {
+        label: Tr.get("about.license");
+        Text { text: SettingsState.about-license; color: Theme.ink; vertical-alignment: center; }
+    }
+    FormRow {
+        label: Tr.get("about.repository");
+        Text { text: SettingsState.about-repository; color: Theme.ink; vertical-alignment: center; overflow: elide; }
+    }
+    FormRow {
+        label: Tr.get("about.font");
+        Text { text: Tr.get("about.font_value"); color: Theme.ink; vertical-alignment: center; overflow: elide; }
+    }
+    Indented {
+        AppButton { text: Tr.get("about.open_repository"); clicked => { SettingsState.open-link(SettingsState.about-repository); } }
+    }
+}
+
+export component SettingsPage inherits HorizontalLayout {
+    Rectangle {
+        width: 264px;
+        background: Theme.navy;
+        VerticalLayout {
+            padding: 14px;
+            spacing: 2px;
+            alignment: start;
+            NavCaption { text: Tr.get("settings.group.preferences"); }
+            NavItem { page: "appearance"; }
+            NavItem { page: "columns"; }
+            NavItem { page: "images"; }
+            Rectangle { height: 10px; }
+            NavCaption { text: Tr.get("settings.group.application"); }
+            NavItem { page: "storage"; }
+            NavItem { page: "providers"; }
+            NavItem { page: "about"; }
+        }
+    }
+    Rectangle {
+        horizontal-stretch: 1;
+        background: Theme.background;
+        VerticalLayout {
+            padding: 28px;
+            padding-right: 14px;
+            spacing: 14px;
+            Heading { text: SettingsState.title(SettingsState.page); font-size: 22px; }
+            scroll := ScrollView {
+                vertical-stretch: 1;
+                content-width: self.visible-width;
+                content-height: max(self.visible-height, page.preferred-height);
+                page := VerticalLayout {
+                    x: 0;
+                    y: 0;
+                    // Clear of the scroll bar, and no wider than is comfortable to read.
+                    width: min(820px, scroll.visible-width - 14px);
+                    alignment: start;
+                    if SettingsState.page == "appearance": AppearancePage { }
+                    if SettingsState.page == "columns": ColumnsPage { }
+                    if SettingsState.page == "images": ImagesPage { }
+                    if SettingsState.page == "storage": StoragePage { }
+                    if SettingsState.page == "providers": ProvidersPage { }
+                    if SettingsState.page == "about": AboutPage { }
+                }
+            }
+            Note { text: Tr.get("settings.autosave"); }
+        }
+    }
+}

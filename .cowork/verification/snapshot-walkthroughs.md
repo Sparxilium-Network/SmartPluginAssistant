@@ -1,5 +1,12 @@
 # 離線畫面擷取（--snapshot）與打包檢查
 
+## 2026-12-17：介面重構
+- debug `--snapshot`（隔離資料目錄、公開 API）全流程通過，24 張截圖：空白畫面、實例表單、已安裝插件、Modrinth／Hangar 探索（各 20 個、續頁 20 → 40 → 60）、網址對話框、安裝規劃、Hangar 實際安裝 ViaBackwards 與依賴 ViaVersion、檢查更新（2 個已連結、可更新 0）、勾選後的操作列、確認對話框、本機插件／匯出選單（外部點擊可關閉）、欄位隱藏與拖寬後水平捲動、設定 6 頁、深色紫色英文的設定／探索／已安裝插件／實例設定。
+- 已看過的截圖：01、04、06、06c、06e、07-settings-columns、07-settings-about、08-discover-dark-english、10。版面、內嵌字型與深淺色皆正常，沒有裁切或重疊。其餘截圖只確認有產生。
+- 原生視窗（Skia）：debug 版以隔離資料目錄啟動後持續執行 8 秒無錯誤，再由腳本結束；未做手動操作。
+- `./build.ps1` 通過（fmt、Clippy、61 個測試、release 建置、打包後 smoke `{"providers":["modrinth","hangar"],"success":true}`）。`dist/SmartPluginAssistant/`：exe 46.4 MB（改用 Skia 前為 26.8 MB）、LICENSE、README.md、docs/、licenses/NotoSansTC-OFL.txt。建置輸出目錄為本機自訂位置，腳本以 `cargo metadata` 找到 exe。
+- `build.sh` 的修改只在 Windows 上讀過，未實際執行。
+
 ## 2026-11-11：dist 只保留最新構建
 - 使用者要求 dist 只放最新構建（比對兩版時例外）。build.ps1／build.sh 改為 smoke 通過後刪除舊的 `dist/SmartPluginAssistant/` 再換上新版，不再改名保留；不碰 dist 其他資料夾。
 - 已刪除舊產物：`20261106-231135`、`20261111-211758`、`SmartPluginAssistant-20261031-164210`、`-20261111-211841`、`-20261111-220839`。

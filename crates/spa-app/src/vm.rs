@@ -42,8 +42,13 @@ pub struct ColumnVm {
 #[derive(Debug, Clone, PartialEq)]
 pub struct LibraryVm {
     pub title: String,
+    /// Server software and Minecraft version.
     pub environment: String,
+    /// Absolute server directory.
+    pub directory: String,
     pub summary: String,
+    /// Plugins with a newer release found by the last update check.
+    pub update_count: usize,
     pub plugins: Vec<PluginVm>,
     /// No plugin files at all (not merely filtered out).
     pub empty: bool,
@@ -163,7 +168,8 @@ pub struct AboutVm {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SettingsVm {
-    pub dark: bool,
+    /// One of `settings::THEMES`.
+    pub theme: String,
     pub accent: String,
     pub language: String,
     pub images_enabled: bool,
@@ -181,8 +187,9 @@ pub enum UiEvent {
     },
     /// Ask the user; answer with `Controller::confirm`.
     Confirm(String),
+    /// `theme` is one of `settings::THEMES`, `accent` one of `settings::ACCENTS`.
     Appearance {
-        dark: bool,
+        theme: String,
         accent: String,
     },
     /// Translated strings changed; rebind static labels.

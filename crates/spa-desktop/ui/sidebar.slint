@@ -1,0 +1,147 @@
+// The server instances: the list on the left and the selected instance's heading.
+import { ListView } from "std-widgets.slint";
+import { Theme, Tr } from "theme.slint";
+import { AppButton, TextButton, Badge } from "widgets.slint";
+import { SideScrollBar } from "scroll_bar.slint";
+import { Shell } from "shell.slint";
+
+export struct InstanceRow { name: string, detail: string }
+
+export global InstancesState {
+    in property <[InstanceRow]> rows;
+    in-out property <int> selected: -1;
+    // The selected instance; `has-current` is false while there is none.
+    in property <bool> has-current;
+    in property <string> name;
+    in property <string> environment;
+    in property <string> directory;
+    callback select(index: int);
+    callback create();
+    callback edit();
+    callback open-folder();
+    callback unregister();
+}
+
+component InstanceItem inherits Rectangle {
+    in property <InstanceRow> entry;
+    in property <bool> selected;
+    callback clicked();
+    height: 56px;
+    border-radius: 6px;
+    background: root.selected ? Theme.navy-selected : touch.has-hover ? Theme.navy-hover : transparent;
+    accessible-role: list-item;
+    accessible-label: root.entry.name;
+    accessible-action-default => { root.clicked(); }
+    if root.selected: Rectangle {
+        x: 0;
+        y: 12px;
+        width: 3px;
+        height: parent.height - 24px;
+        border-radius: 1.5px;
+        background: Theme.accent-ink;
+    }
+    VerticalLayout {
+        padding-left: 14px;
+        padding-right: 12px;
+        alignment: center;
+        spacing: 2px;
+        Text { text: root.entry.name; color: Theme.sidebar-text; font-weight: 700; font-size: 14px; overflow: elide; }
+        Text { text: root.entry.detail; color: Theme.sidebar-muted; font-size: 12px; overflow: elide; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Sidebar inherits Rectangle {
+    width: 264px;
+    background: Theme.navy;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 10px;
+        Text {
+            text: Tr.get("instances.title");
+            color: Theme.sidebar-muted;
+            font-size: 11px;
+            font-weight: 700;
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            list := ListView {
+                width: parent.width;
+                height: parent.height;
+                vertical-scrollbar-policy: always-off;
+                for instance[i] in InstancesState.rows: InstanceItem {
+                    entry: instance;
+                    selected: i == InstancesState.selected;
+                    clicked => {
+                        InstancesState.selected = i;
+                        InstancesState.select(i);
+                    }
+                }
+            }
+            bar := SideScrollBar {
+                x: parent.width - 8px;
+                width: 8px;
+                height: parent.height;
+                visible: self.scrollable;
+                background: transparent;
+                content-height: list.content-height;
+                visible-height: list.visible-height;
+                value <=> list.content-y;
+            }
+            if InstancesState.rows.length == 0: VerticalLayout {
+                alignment: start;
+                padding-top: 6px;
+                spacing: 6px;
+                Text { text: Tr.get("app.empty"); color: Theme.sidebar-text; font-weight: 700; wrap: word-wrap; }
+                Text { text: Tr.get("app.empty_hint"); color: Theme.sidebar-muted; font-size: 12px; wrap: word-wrap; }
+            }
+        }
+        AppButton {
+            text: Tr.get("instances.new");
+            primary: true;
+            enabled: !Shell.busy;
+            horizontal-stretch: 1;
+            clicked => { InstancesState.create(); }
+        }
+    }
+}
+
+// Name, environment and directory of the selected instance, with its commands.
+export component InstanceHeader inherits HorizontalLayout {
+    spacing: 12px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 6px;
+        Text {
+            text: InstancesState.name;
+            color: Theme.ink;
+            font-size: 22px;
+            font-weight: 700;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Badge { text: InstancesState.environment; }
+            Text {
+                horizontal-stretch: 1;
+                text: InstancesState.directory;
+                color: Theme.muted;
+                font-size: 12px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            spacing: 6px;
+            AppButton { text: Tr.get("instances.settings"); tip: Tr.get("tip.instance_settings"); enabled: !Shell.busy; clicked => { InstancesState.edit(); } }
+            AppButton { text: Tr.get("instances.open"); tip: Tr.get("tip.open_folder"); clicked => { InstancesState.open-folder(); } }
+            TextButton { text: Tr.get("instances.remove"); ink: Theme.error; enabled: !Shell.busy; clicked => { InstancesState.unregister(); } }
+        }
+    }
+}

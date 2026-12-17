@@ -1,0 +1,34 @@
+// The install plan: everything that would be written, shown before anything is.
+import { Theme, Tr } from "../theme.slint";
+import { AppButton, Check, Modal, Note, TextBlock } from "../widgets.slint";
+import { Dialogs } from "../shell.slint";
+
+export component PlanDialog inherits Modal {
+    title: Tr.get("plan.title");
+    panel-width: 640px;
+    click-dismiss: false;
+    function cancel() {
+        Dialogs.kind = "";
+        Dialogs.plan-cancel();
+    }
+    dismissed => { self.cancel(); }
+    TextBlock { text: Dialogs.plan-summary; }
+    if Dialogs.plan-manual != "": TextBlock { text: Dialogs.plan-manual; color: Theme.warning; }
+    Note { text: Tr.get("plan.running_server"); color: Theme.warning; font-size: 13px; }
+    if Dialogs.plan-needs-confirm: Note { text: Tr.get("plan.compatibility"); color: Theme.warning; font-size: 13px; }
+    if Dialogs.plan-needs-confirm: Check { text: Tr.get("plan.accept"); checked <=> Dialogs.plan-accepted; }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        AppButton { text: Tr.get("button.cancel"); clicked => { root.cancel(); } }
+        AppButton {
+            text: Tr.get("button.install");
+            primary: true;
+            enabled: !Dialogs.plan-needs-confirm || Dialogs.plan-accepted;
+            clicked => {
+                Dialogs.kind = "";
+                Dialogs.plan-install();
+            }
+        }
+    }
+}

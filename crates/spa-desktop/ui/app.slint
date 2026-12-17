@@ -1,1220 +1,126 @@
-// Presentation only. Every label comes from the shared catalogs through `Tr.get`, every action
-// is forwarded to the Rust controller through a callback.
+// The main window: title bar with the view tabs, the instance list, the chosen view, the
+// status line, and the dialogs and menus drawn over them.
+//
+// Presentation only. Each area keeps its state and callbacks in a global of its own file
+// (`LibraryState`, `MarketState`, ...); Rust fills the properties and answers the callbacks.
+// Noto Sans TC (SIL OFL 1.1), embedded so every system draws the same text.
+import "../../../assets/fonts/NotoSansTC-VariableFont_wght.ttf";
+import { Spinner } from "std-widgets.slint";
+import { Theme, Tr, AppearanceSync } from "theme.slint";
+import { Tip, TipBox, AppButton, EmptyState } from "widgets.slint";
+import { WindowChrome, TitleBar, WindowEdges } from "title_bar.slint";
+import { Shell, Dialogs } from "shell.slint";
+import { Sidebar, InstanceHeader, InstancesState, InstanceRow } from "sidebar.slint";
+import { LibraryPage, LibraryMenus, LibraryState, PluginRow, ColumnRow } from "library_page.slint";
+import { MarketPage, MarketState, CardRow, DetailData, ReleaseRow } from "market_page.slint";
+import { SettingsPage, SettingsState, ProviderRow } from "settings_page.slint";
+import { InstanceDialog, InstanceDialogState, ChoiceRow } from "dialogs/instance.slint";
+import { PlanDialog } from "dialogs/plan.slint";
+import { ConfirmDialog, UrlDialog, MessageDialog } from "dialogs/simple.slint";
 
-import { LineEdit, ComboBox, CheckBox, ListView, ScrollView, SpinBox, Palette } from "std-widgets.slint";
-import { Theme, Tr } from "theme.slint";
-import { AppButton, Badge, Artwork, Muted, SectionTitle, Modal, TextBlock, Tip, TipBox, MenuItem, NavItem, SettingsSection, SettingRow } from "widgets.slint";
+export { Theme, Tr, Tip, WindowChrome, Shell, Dialogs, InstancesState, InstanceRow, LibraryState, PluginRow, ColumnRow, MarketState, CardRow, DetailData, ReleaseRow, SettingsState, ProviderRow, InstanceDialogState, ChoiceRow }
 
-export { Theme, Tr, Tip }
-
-export struct InstanceRow { name: string, detail: string }
-
-export struct PluginRow {
-    file: string,
-    version: string,
-    source: string,
-    state: string,
-    update: string,
-    updated-at: string,
-    checked-at: string,
-    enabled: bool,
-    linked: bool,
-    has-update: bool,
-    checked: bool,
-}
-
-export struct ColumnRow { id: string, title: string, visible: bool, width: length }
-
-export struct CardRow {
-    key: string,
-    title: string,
-    author: string,
-    description: string,
-    provider: string,
-    initial: string,
-    icon-url: string,
-    loaded: bool,
-    artwork: image,
-}
-
-export struct DetailData {
-    visible: bool,
-    title: string,
-    author: string,
-    provider: string,
-    description: string,
-    initial: string,
-    icon-url: string,
-    loaded: bool,
-    artwork: image,
-    external: bool,
-}
-
-export struct ReleaseRow { label: string, detail: string, notice: string, verified: bool, installable: bool }
-
-export struct ChoiceRow { name: string, checked: bool }
-
-export struct ProviderRow { name: string, id: string, homepage: string }
-
-component TabButton inherits Rectangle {
-    in property <string> text;
-    in property <bool> active;
-    callback clicked();
+component StatusBar inherits Rectangle {
+    height: 30px;
+    background: Theme.surface;
+    Rectangle {
+        y: 0;
+        height: 1px;
+        background: Theme.border;
+    }
     HorizontalLayout {
-        padding-left: 4px;
-        padding-right: 4px;
-        VerticalLayout {
-            Text {
-                text: root.text;
-                color: root.active ? Theme.text : Theme.muted;
-                font-weight: 700;
-                font-size: 13px;
-                vertical-alignment: center;
-            }
-            Rectangle { height: 2px; background: root.active ? Theme.accent : transparent; }
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 8px;
+        if Shell.busy: VerticalLayout {
+            alignment: center;
+            Spinner { indeterminate: true; width: 14px; height: 14px; }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: Shell.status;
+            color: Shell.busy ? Theme.accent-ink : Theme.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
         }
     }
-    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-component ColumnHeader inherits Text {
-    color: Theme.muted;
-    font-size: 12px;
-    font-weight: 700;
-    vertical-alignment: center;
-    overflow: elide;
-}
-
-component Cell inherits Text {
-    color: Theme.text;
-    font-size: 13px;
-    vertical-alignment: center;
-    overflow: elide;
+// The installed plugins or discovery of the selected instance, under its heading.
+component Workspace inherits Rectangle {
+    background: Theme.background;
+    if !InstancesState.has-current: EmptyState {
+        padding: 40px;
+        title: Tr.get("app.tagline");
+        detail: InstancesState.rows.length == 0 ? Tr.get("app.empty_hint") : Tr.get("app.choose_instance");
+        if InstancesState.rows.length == 0: HorizontalLayout {
+            alignment: center;
+            padding-top: 8px;
+            AppButton {
+                text: Tr.get("instances.new");
+                primary: true;
+                enabled: !Shell.busy;
+                clicked => { InstancesState.create(); }
+            }
+        }
+    }
+    if InstancesState.has-current: VerticalLayout {
+        padding: 24px;
+        padding-top: 20px;
+        padding-bottom: 16px;
+        spacing: 16px;
+        InstanceHeader { }
+        if Shell.view == 0: LibraryPage { vertical-stretch: 1; }
+        if Shell.view == 1: MarketPage { vertical-stretch: 1; }
+    }
 }
 
 export component MainWindow inherits Window {
-    title: Tr.get(Tr.revision, "app.title");
+    title: Tr.get("app.title");
     icon: @image-url("@generated/window-icon.png");
+    // The title bar is drawn here (TitleBar).
+    no-frame: true;
     preferred-width: 1280px;
     preferred-height: 820px;
     min-width: 1060px;
     min-height: 720px;
-    background: Theme.bg;
+    background: Theme.background;
     default-font-size: 13px;
+    default-font-family: Theme.font-family;
+    AppearanceSync { }
 
-    // ---------- state ----------
-    in property <string> status;
-    in property <bool> busy;
-    in-out property <int> tab: 0;
-
-    in property <[InstanceRow]> instances;
-    in-out property <int> selected-instance: -1;
-
-    in property <bool> library-visible;
-    in property <string> library-title;
-    in property <string> library-environment;
-    in property <string> library-summary;
-    in property <bool> library-empty;
-    in property <int> selected-count;
-    in property <string> selected-text;
-    in property <[PluginRow]> plugins;
-    in-out property <string> library-filter;
-    in property <[ColumnRow]> columns;
-    // Checkbox, padding and the visible column widths; computed by the host.
-    in property <length> table-width;
-
-    in property <[string]> sources;
-    in-out property <int> source-index: 0;
-    in-out property <string> query;
-    in property <[CardRow]> cards;
-    in-out property <int> selected-card: -1;
-    in property <string> market-status;
-    in property <bool> market-loading;
-    in property <bool> market-failed;
-    in property <bool> can-load-more;
-    in property <DetailData> detail;
-    in property <[ReleaseRow]> releases;
-    // 0 none, 1 loading, 2 ready, 3 failed
-    in property <int> releases-state;
-    in property <string> releases-error;
-    in-out property <int> selected-release: -1;
-    in-out property <bool> include-optional;
-
-    // ---------- dialogs ----------
-    // "", "instance", "confirm", "plan", "url", "settings"
-    in-out property <string> dialog;
-    // Settings page: "appearance", "columns", "images", "storage", "providers", "about"
-    in-out property <string> settings-page: "appearance";
-    in-out property <bool> preferences-open: true;
-    in property <string> confirm-text;
-    in-out property <bool> message-open;
-    in property <string> message-title;
-    in property <string> message-text;
-    in property <bool> message-error;
-    in property <string> plan-summary;
-    in property <string> plan-manual;
-    in property <bool> plan-needs-confirm;
-    in-out property <bool> plan-accepted;
-    in-out property <string> url-text;
-
-    in property <bool> inst-editing;
-    in-out property <string> inst-name;
-    in-out property <string> inst-directory;
-    in-out property <bool> inst-prerelease;
-    in property <[string]> inst-loaders;
-    in property <[string]> inst-versions;
-    in-out property <int> inst-loader-index: -1;
-    in-out property <int> inst-version-index: -1;
-    in property <[ChoiceRow]> inst-extras;
-    in property <string> inst-status;
-    in property <bool> inst-loading;
-    in property <bool> inst-failed;
-
-    in-out property <int> set-theme-index;
-    in-out property <int> set-accent-index;
-    in-out property <int> set-language-index;
-    in-out property <bool> set-images;
-    in-out property <int> set-cache-mb: 128;
-    // Bounds come from `spa_app::settings::IMAGE_CACHE_MB`.
-    in property <int> cache-mb-min: 16;
-    in property <int> cache-mb-max: 512;
-    in property <string> set-usage;
-    in property <string> set-storage;
-    in property <[ProviderRow]> provider-rows;
-    in property <string> about-version;
-    in property <string> about-license;
-    in property <string> about-repository;
-
-    // Export drop-down, anchored under the export button (window coordinates).
-    in-out property <bool> export-menu;
-    property <length> export-x;
-    property <length> export-y;
-    // Local plugin drop-down (refresh, import, identify), anchored the same way.
-    in-out property <bool> local-menu;
-    property <length> local-x;
-    property <length> local-y;
-
-    // ---------- actions ----------
-    callback select-instance(int);
-    callback new-instance();
-    callback edit-instance();
-    callback open-folder();
-    callback unregister();
-    callback open-settings();
-    // Opens an https:// address from the settings pages in the default browser.
-    callback open-link(string);
-    callback apply-scheme();
-
-    callback lib-filter(string);
-    callback lib-check(string, bool);
-    callback lib-check-all(bool);
-    callback lib-refresh();
-    callback lib-import();
-    callback lib-link();
-    callback lib-check-updates();
-    callback lib-update(bool);
-    callback lib-toggle();
-    callback lib-remove();
-    callback lib-export(bool);
-    // Live width while dragging, then a commit when the pointer is released.
-    callback column-drag(int, length);
-    callback column-resized(int);
-    callback column-visible(string, bool);
-    callback columns-reset();
-
-    callback market-activated(bool);
-    callback set-source(int);
-    callback search(string);
-    callback load-more();
-    callback retry-market();
-    callback select-card(int);
-    callback retry-releases();
-    callback open-page();
-    callback review(int, bool);
-    callback url-submit(string);
-
-    callback plan-install();
-    callback plan-cancel();
-    callback confirm-answer(bool);
-    callback instance-browse();
-    callback instance-save();
-    callback instance-cancel();
-    callback instance-refresh();
-    callback instance-loader-changed(string);
-    callback extra-toggled(int, bool);
-    callback settings-save();
-    callback settings-clear-cache();
-    callback settings-open-data();
-
-    apply-scheme => {
-        Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light;
-    }
-
-    pure function t(key: string) -> string {
-        return Tr.get(Tr.revision, key);
-    }
-
-    pure function cell-text(p: PluginRow, id: string) -> string {
-        return id == "file" ? p.file
-            : id == "version" ? p.version
-            : id == "source" ? p.source
-            : id == "state" ? p.state
-            : id == "update" ? p.update
-            : id == "updated" ? p.updated-at
-            : p.checked-at;
-    }
-
-    pure function cell-color(p: PluginRow, id: string) -> brush {
-        return id == "file" ? (p.enabled ? Theme.text : Theme.muted)
-            : id == "state" ? (p.enabled ? Theme.text : Theme.warning)
-            : id == "update" ? (p.has-update ? Theme.accent : Theme.muted)
-            : id == "updated" || id == "checked" ? Theme.muted
-            : Theme.text;
-    }
-
-    public function show-settings(page: string) {
-        root.settings-page = page;
-        root.open-settings();
-    }
-
-    pure function page-title(page: string) -> string {
-        return page == "appearance" ? root.t("settings.page.appearance")
-            : page == "columns" ? root.t("settings.page.columns")
-            : page == "images" ? root.t("settings.page.images")
-            : page == "storage" ? root.t("settings.page.storage")
-            : page == "providers" ? root.t("settings.page.providers")
-            : root.t("settings.page.about");
-    }
-
-    pure function is-preference(page: string) -> bool {
-        return page == "appearance" || page == "columns" || page == "images";
-    }
-
-    function show-tab(index: int) {
-        root.tab = index;
-        root.market-activated(index == 1);
-    }
-
-    HorizontalLayout {
-        // ---------- sidebar ----------
-        Rectangle {
-            width: 270px;
-            background: Theme.sidebar;
-            VerticalLayout {
-                padding: 16px;
-                spacing: 12px;
-                // Settings sits compact in the top-left corner, above the application name.
-                HorizontalLayout {
-                    alignment: start;
-                    AppButton { text: root.t("settings.menu"); tip: root.t("tip.settings"); clicked => { root.show-settings("appearance"); } }
-                }
-                VerticalLayout {
-                    spacing: 2px;
-                    Text { text: root.t("app.title"); color: Theme.title; font-weight: 700; font-size: 13px; overflow: elide; }
-                    Text { text: root.t("app.subtitle"); color: Theme.muted; font-size: 10px; font-weight: 700; }
-                }
-                Rectangle { height: 1px; background: Theme.border; }
-                Text { text: root.t("instances.title"); color: Theme.muted; font-size: 10px; font-weight: 700; }
-                ListView {
-                    vertical-stretch: 1;
-                    for instance[i] in root.instances: Rectangle {
-                        height: 60px;
-                        border-radius: 7px;
-                        background: i == root.selected-instance ? Theme.selected : row-touch.has-hover ? Theme.hover : transparent;
-                        VerticalLayout {
-                            padding-left: 10px;
-                            padding-right: 10px;
-                            alignment: center;
-                            spacing: 2px;
-                            Text { text: instance.name; color: Theme.text; font-weight: 700; font-size: 14px; overflow: elide; }
-                            Text { text: instance.detail; color: Theme.muted; font-size: 12px; overflow: elide; }
-                        }
-                        row-touch := TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                root.selected-instance = i;
-                                root.select-instance(i);
-                            }
-                        }
-                    }
-                }
-                if root.instances.length == 0: VerticalLayout {
-                    spacing: 6px;
-                    Text { text: root.t("app.empty"); color: Theme.text; font-weight: 700; wrap: word-wrap; }
-                    Muted { text: root.t("app.empty_hint"); }
-                }
-                AppButton {
-                    text: root.t("instances.new");
-                    primary: true;
-                    enabled: !root.busy;
-                    clicked => { root.new-instance(); }
-                }
-            }
+    VerticalLayout {
+        TitleBar {
+            view: Shell.view;
+            context: InstancesState.has-current && Shell.view != 2 ? InstancesState.name : "";
+            view-chosen(view) => { Shell.view-chosen(view); }
         }
-
-        // ---------- workspace ----------
-        VerticalLayout {
-            horizontal-stretch: 1;
-            if !root.library-visible: Rectangle {
-                vertical-stretch: 1;
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 8px;
-                    Text { text: root.t("app.tagline"); color: Theme.title; font-size: 27px; font-weight: 700; horizontal-alignment: center; }
-                    Text { text: root.t("app.choose_instance"); color: Theme.muted; horizontal-alignment: center; }
-                }
-            }
-            if root.library-visible: VerticalLayout {
-                vertical-stretch: 1;
-                padding-left: 22px;
-                padding-right: 22px;
-                padding-top: 18px;
-                spacing: 12px;
-                HorizontalLayout {
-                    spacing: 10px;
-                    VerticalLayout {
-                        horizontal-stretch: 1;
-                        spacing: 4px;
-                        Text { text: root.library-title; color: Theme.title; font-size: 26px; font-weight: 700; overflow: elide; }
-                        Text { text: root.library-environment; color: Theme.muted; font-size: 12px; overflow: elide; }
-                    }
-                    AppButton { text: root.t("instances.settings"); tip: root.t("tip.instance_settings"); enabled: !root.busy; clicked => { root.edit-instance(); } }
-                    AppButton { text: root.t("instances.open"); tip: root.t("tip.open_folder"); clicked => { root.open-folder(); } }
-                    AppButton { text: root.t("instances.remove"); tip: root.t("tip.unregister"); danger: true; enabled: !root.busy; clicked => { root.unregister(); } }
-                }
-                HorizontalLayout {
-                    spacing: 20px;
-                    alignment: start;
-                    height: 34px;
-                    TabButton { text: root.t("tab.library"); active: root.tab == 0; clicked => { root.show-tab(0); } }
-                    TabButton { text: root.t("tab.market"); active: root.tab == 1; clicked => { root.show-tab(1); } }
-                }
-                Rectangle { height: 1px; background: Theme.border; }
-
-                // ---------- library ----------
-                if root.tab == 0: VerticalLayout {
-                    vertical-stretch: 1;
-                    spacing: 10px;
-                    HorizontalLayout {
-                        spacing: 8px;
-                        LineEdit {
-                            horizontal-stretch: 1;
-                            placeholder-text: root.t("library.search");
-                            text <=> root.library-filter;
-                            edited(text) => { root.lib-filter(text); }
-                        }
-                        AppButton {
-                            text: root.t("library.local");
-                            dropdown: true;
-                            horizontal-stretch: 0;
-                            tip: root.t("tip.local");
-                            enabled: !root.busy;
-                            clicked => {
-                                root.local-x = self.absolute-position.x + self.width;
-                                root.local-y = self.absolute-position.y + self.height + 4px;
-                                root.local-menu = true;
-                            }
-                        }
-                        AppButton { text: root.t("library.check"); tip: root.t("tip.check"); enabled: !root.busy; clicked => { root.lib-check-updates(); } }
-                    }
-                    HorizontalLayout {
-                        spacing: 8px;
-                        AppButton { text: root.t("library.update"); tip: root.t("tip.update"); enabled: !root.busy; clicked => { root.lib-update(false); } }
-                        AppButton { text: root.t("library.update_all"); tip: root.t("tip.update_all"); primary: true; enabled: !root.busy; clicked => { root.lib-update(true); } }
-                        AppButton { text: root.t("library.toggle"); tip: root.t("tip.toggle"); enabled: !root.busy; clicked => { root.lib-toggle(); } }
-                        AppButton { text: root.t("library.remove"); tip: root.t("tip.remove"); danger: true; enabled: !root.busy; clicked => { root.lib-remove(); } }
-                        Rectangle { horizontal-stretch: 1; }
-                        AppButton {
-                            text: root.t("library.export");
-                            dropdown: true;
-                            horizontal-stretch: 0;
-                            tip: root.t("tip.export");
-                            enabled: !root.busy;
-                            clicked => {
-                                root.export-x = self.absolute-position.x + self.width;
-                                root.export-y = self.absolute-position.y + self.height + 4px;
-                                root.export-menu = true;
-                            }
-                        }
-                    }
-                    HorizontalLayout {
-                        spacing: 16px;
-                        Text { text: root.library-summary; color: Theme.muted; vertical-alignment: center; }
-                        Text {
-                            text: root.selected-text;
-                            color: Theme.muted;
-                            vertical-alignment: center;
-                        }
-                        Rectangle { horizontal-stretch: 1; }
-                    }
-                    Rectangle {
-                        vertical-stretch: 1;
-                        background: Theme.surface;
-                        border-radius: 8px;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        clip: true;
-                        // Columns have fixed widths; the table scrolls horizontally when they exceed the view.
-                        table-scroll := ScrollView {
-                            content-width: max(root.table-width, self.visible-width);
-                            content-height: self.visible-height;
-                            VerticalLayout {
-                                width: table-scroll.content-width;
-                                height: table-scroll.visible-height;
-                                Rectangle {
-                                    height: 40px;
-                                    background: Theme.header;
-                                    HorizontalLayout {
-                                        padding-left: 12px;
-                                        padding-right: 12px;
-                                        CheckBox {
-                                            width: 28px;
-                                            checked: root.selected-count > 0 && root.selected-count == root.plugins.length;
-                                            toggled => { root.lib-check-all(self.checked); }
-                                        }
-                                        Rectangle { width: 10px; }
-                                        for column[i] in root.columns: Rectangle {
-                                            width: column.visible ? column.width : 0px;
-                                            visible: column.visible;
-                                            ColumnHeader {
-                                                x: 8px;
-                                                width: max(0px, parent.width - 16px);
-                                                height: parent.height;
-                                                text: column.title;
-                                            }
-                                            Rectangle {
-                                                x: parent.width - 1px;
-                                                y: parent.height / 4;
-                                                width: 1px;
-                                                height: parent.height / 2;
-                                                background: resize.has-hover || resize.pressed ? Theme.accent : Theme.border;
-                                            }
-                                            resize := TouchArea {
-                                                x: parent.width - 6px;
-                                                width: 10px;
-                                                mouse-cursor: col-resize;
-                                                moved => {
-                                                    if (self.pressed) {
-                                                        root.column-drag(i, column.width + self.mouse-x - self.pressed-x);
-                                                    }
-                                                }
-                                                pointer-event(event) => {
-                                                    if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
-                                                        root.column-resized(i);
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        Rectangle { horizontal-stretch: 1; }
-                                    }
-                                }
-                                if root.library-empty: VerticalLayout {
-                                    vertical-stretch: 1;
-                                    alignment: center;
-                                    spacing: 6px;
-                                    Text { text: root.t("library.empty"); color: Theme.text; font-size: 16px; font-weight: 700; horizontal-alignment: center; }
-                                    Muted { text: root.t("library.empty_hint"); horizontal-alignment: center; }
-                                }
-                                if !root.library-empty: ListView {
-                                    vertical-stretch: 1;
-                                    for plugin[i] in root.plugins: Rectangle {
-                                        height: 46px;
-                                        background: plugin.checked ? Theme.selected : Math.mod(i, 2) == 1 ? Theme.row-odd : Theme.surface;
-                                        TouchArea {
-                                            clicked => { root.lib-check(plugin.file, !plugin.checked); }
-                                        }
-                                        HorizontalLayout {
-                                            padding-left: 12px;
-                                            padding-right: 12px;
-                                            CheckBox {
-                                                width: 28px;
-                                                checked: plugin.checked;
-                                                toggled => { root.lib-check(plugin.file, self.checked); }
-                                            }
-                                            Rectangle { width: 10px; }
-                                            for column in root.columns: Rectangle {
-                                                width: column.visible ? column.width : 0px;
-                                                visible: column.visible;
-                                                Cell {
-                                                    x: 8px;
-                                                    width: max(0px, parent.width - 16px);
-                                                    height: parent.height;
-                                                    text: root.cell-text(plugin, column.id);
-                                                    color: root.cell-color(plugin, column.id);
-                                                }
-                                            }
-                                            Rectangle { horizontal-stretch: 1; }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // ---------- discovery ----------
-                if root.tab == 1: HorizontalLayout {
-                    vertical-stretch: 1;
-                    spacing: 16px;
-                    VerticalLayout {
-                        width: 420px;
-                        spacing: 10px;
-                        HorizontalLayout {
-                            spacing: 8px;
-                            Text { text: root.t("market.source"); color: Theme.muted; vertical-alignment: center; }
-                            ComboBox {
-                                horizontal-stretch: 1;
-                                model: root.sources;
-                                current-index <=> root.source-index;
-                                selected => { root.set-source(self.current-index); }
-                            }
-                            AppButton { text: root.t("market.url"); tip: root.t("tip.market_url"); clicked => { root.url-text = ""; root.dialog = "url"; } }
-                        }
-                        HorizontalLayout {
-                            spacing: 8px;
-                            LineEdit {
-                                horizontal-stretch: 1;
-                                placeholder-text: root.t("market.search_hint");
-                                text <=> root.query;
-                                accepted(text) => { root.search(text); }
-                            }
-                            AppButton { text: root.t("market.search"); primary: true; clicked => { root.search(root.query); } }
-                        }
-                        Muted { text: root.market-status; color: root.market-failed ? Theme.danger : Theme.muted; }
-                        cards-view := ListView {
-                            vertical-stretch: 1;
-                            changed content-y => {
-                                if (root.can-load-more && self.content-height + self.content-y - self.visible-height < 300px) {
-                                    root.load-more();
-                                }
-                            }
-                            for card[i] in root.cards: Rectangle {
-                                height: 76px;
-                                border-radius: 8px;
-                                background: i == root.selected-card ? Theme.selected : card-touch.has-hover ? Theme.hover : transparent;
-                                HorizontalLayout {
-                                    padding: 8px;
-                                    spacing: 12px;
-                                    Artwork {
-                                        width: 56px;
-                                        height: 56px;
-                                        source: card.artwork;
-                                        loaded: card.loaded;
-                                        initial: card.initial;
-                                    }
-                                    VerticalLayout {
-                                        alignment: center;
-                                        spacing: 2px;
-                                        Text { text: card.title; color: Theme.text; font-weight: 700; font-size: 14px; overflow: elide; }
-                                        Text { text: card.author + " · " + card.provider; color: Theme.muted; font-size: 11px; overflow: elide; }
-                                        Text { text: card.description; color: Theme.muted; font-size: 12px; overflow: elide; }
-                                    }
-                                }
-                                card-touch := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        root.selected-card = i;
-                                        root.selected-release = -1;
-                                        root.select-card(i);
-                                    }
-                                }
-                            }
-                        }
-                        if root.market-failed: AppButton { text: root.t("market.load_retry"); clicked => { root.retry-market(); } }
-                        if !root.market-failed && root.can-load-more: AppButton { text: root.t("market.load_more"); clicked => { root.load-more(); } }
-                    }
-
-                    // ---------- project detail ----------
-                    Rectangle {
-                        horizontal-stretch: 1;
-                        background: Theme.surface;
-                        border-radius: 8px;
-                        border-width: 1px;
-                        border-color: Theme.border;
-                        if !root.detail.visible: VerticalLayout {
-                            alignment: center;
-                            spacing: 6px;
-                            Text { text: root.t("market.title"); color: Theme.title; font-size: 22px; font-weight: 700; horizontal-alignment: center; }
-                            Muted { text: root.t("market.hint"); horizontal-alignment: center; }
-                            Muted { text: root.t("market.select"); horizontal-alignment: center; }
-                        }
-                        if root.detail.visible: VerticalLayout {
-                            padding: 18px;
-                            spacing: 12px;
-                            HorizontalLayout {
-                                spacing: 14px;
-                                Artwork {
-                                    width: 84px;
-                                    height: 84px;
-                                    source: root.detail.artwork;
-                                    loaded: root.detail.loaded;
-                                    initial: root.detail.initial;
-                                }
-                                VerticalLayout {
-                                    alignment: center;
-                                    spacing: 6px;
-                                    Text { text: root.detail.title; color: Theme.title; font-size: 22px; font-weight: 700; overflow: elide; }
-                                    HorizontalLayout {
-                                        spacing: 8px;
-                                        alignment: start;
-                                        Badge { text: root.detail.provider; }
-                                        Text { text: root.detail.author; color: Theme.muted; vertical-alignment: center; }
-                                    }
-                                }
-                                Rectangle { horizontal-stretch: 1; }
-                                VerticalLayout {
-                                    alignment: center;
-                                    AppButton { text: root.t("button.open"); clicked => { root.open-page(); } }
-                                }
-                            }
-                            Text { text: root.t("market.description"); color: Theme.muted; font-size: 11px; font-weight: 700; }
-                            TextBlock { text: root.detail.description; max-height: 90px; }
-                            if root.detail.external: Text { text: root.t("market.external"); color: Theme.warning; wrap: word-wrap; }
-                            SectionTitle { text: root.t("market.versions"); }
-                            if root.releases-state == 1: Muted { text: root.t("market.loading"); }
-                            if root.releases-state == 3: VerticalLayout {
-                                spacing: 8px;
-                                Text { text: root.releases-error; color: Theme.danger; wrap: word-wrap; }
-                                HorizontalLayout { alignment: start; AppButton { text: root.t("market.retry"); clicked => { root.retry-releases(); } } }
-                            }
-                            if root.releases-state == 2 && root.releases.length == 0: Muted { text: root.t("market.no_release"); }
-                            ListView {
-                                vertical-stretch: 1;
-                                min-height: 120px;
-                                for release[i] in root.releases: Rectangle {
-                                    height: 52px;
-                                    border-radius: 6px;
-                                    background: i == root.selected-release ? Theme.selected : release-touch.has-hover ? Theme.hover : transparent;
-                                    VerticalLayout {
-                                        padding-left: 10px;
-                                        padding-right: 10px;
-                                        alignment: center;
-                                        spacing: 2px;
-                                        Text { text: release.label; color: Theme.text; font-weight: 700; overflow: elide; }
-                                        Text { text: release.detail; color: release.verified ? Theme.muted : Theme.warning; font-size: 11px; overflow: elide; }
-                                    }
-                                    release-touch := TouchArea { mouse-cursor: pointer; clicked => { root.selected-release = i; } }
-                                }
-                            }
-                            if root.selected-release >= 0 && root.selected-release < root.releases.length: VerticalLayout {
-                                spacing: 10px;
-                                Text {
-                                    text: root.releases[root.selected-release].installable
-                                        ? root.releases[root.selected-release].notice
-                                        : Tr.get(Tr.revision, "market.manual_download");
-                                    color: root.releases[root.selected-release].verified ? Theme.muted : Theme.warning;
-                                    wrap: word-wrap;
-                                    font-size: 12px;
-                                }
-                                HorizontalLayout {
-                                    spacing: 12px;
-                                    CheckBox { text: root.t("market.optional"); checked <=> root.include-optional; }
-                                    Rectangle { horizontal-stretch: 1; }
-                                    AppButton {
-                                        text: root.t("market.install");
-                                        primary: true;
-                                        enabled: !root.busy && root.releases[root.selected-release].installable;
-                                        clicked => { root.review(root.selected-release, root.include-optional); }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ---------- status bar ----------
-            Rectangle {
-                height: 30px;
-                background: Theme.bg;
-                Rectangle { y: 0; height: 1px; background: Theme.border; }
-                HorizontalLayout {
-                    padding-left: 16px;
-                    padding-right: 16px;
-                    Text { text: root.status; color: root.busy ? Theme.accent : Theme.muted; font-size: 12px; vertical-alignment: center; overflow: elide; }
-                }
-            }
+        if Shell.view != 2: HorizontalLayout {
+            vertical-stretch: 1;
+            Sidebar { }
+            Workspace { horizontal-stretch: 1; }
         }
+        if Shell.view == 2: SettingsPage {
+            vertical-stretch: 1;
+        }
+        StatusBar { }
     }
 
-    // ---------- local plugin menu ----------
-    if root.local-menu: Rectangle {
-        // Clicking anywhere outside the menu closes it.
-        TouchArea { clicked => { root.local-menu = false; } }
-        Rectangle {
-            width: 360px;
-            height: local-layout.preferred-height;
-            x: max(8px, root.local-x - self.width);
-            y: root.local-y;
-            background: Theme.surface;
-            border-radius: 8px;
-            border-width: 1px;
-            border-color: Theme.border;
-            drop-shadow-blur: 16px;
-            drop-shadow-color: #00000050;
-            TouchArea { }
-            local-layout := VerticalLayout {
-                padding: 6px;
-                spacing: 2px;
-                MenuItem {
-                    text: root.t("library.refresh");
-                    detail: root.t("library.refresh_hint");
-                    clicked => { root.local-menu = false; root.lib-refresh(); }
-                }
-                MenuItem {
-                    text: root.t("library.import");
-                    detail: root.t("library.import_hint");
-                    clicked => { root.local-menu = false; root.lib-import(); }
-                }
-                MenuItem {
-                    text: root.t("library.link");
-                    detail: root.t("library.link_hint");
-                    clicked => { root.local-menu = false; root.lib-link(); }
-                }
-            }
-        }
+    LibraryMenus {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
     }
 
-    // ---------- export menu ----------
-    if root.export-menu: Rectangle {
-        // Clicking anywhere outside the menu closes it.
-        TouchArea { clicked => { root.export-menu = false; } }
-        Rectangle {
-            width: 320px;
-            height: menu-layout.preferred-height;
-            x: max(8px, root.export-x - self.width);
-            y: root.export-y;
-            background: Theme.surface;
-            border-radius: 8px;
-            border-width: 1px;
-            border-color: Theme.border;
-            drop-shadow-blur: 16px;
-            drop-shadow-color: #00000050;
-            TouchArea { }
-            menu-layout := VerticalLayout {
-                padding: 6px;
-                spacing: 2px;
-                MenuItem {
-                    text: root.t("library.export_zip");
-                    detail: root.t("library.export_zip_hint");
-                    clicked => { root.export-menu = false; root.lib-export(false); }
-                }
-                MenuItem {
-                    text: root.t("library.export_script");
-                    detail: root.t("library.export_script_hint");
-                    clicked => { root.export-menu = false; root.lib-export(true); }
-                }
-            }
-        }
-    }
-
-    // ---------- modal dialogs ----------
-    if root.dialog == "confirm": Modal {
-        title: root.t("app.title");
-        TextBlock { text: root.confirm-text; }
-        HorizontalLayout {
-            alignment: end;
-            spacing: 8px;
-            AppButton { text: root.t("button.cancel"); clicked => { root.dialog = ""; root.confirm-answer(false); } }
-            AppButton { text: root.t("button.confirm"); primary: true; clicked => { root.dialog = ""; root.confirm-answer(true); } }
-        }
-    }
-
-    if root.dialog == "url": Modal {
-        title: root.t("market.url_title");
-        Muted { text: root.t("market.url_hint"); }
-        LineEdit {
-            text <=> root.url-text;
-            placeholder-text: "https://modrinth.com/plugin/…";
-            accepted(text) => { root.dialog = ""; root.url-submit(text); }
-        }
-        HorizontalLayout {
-            alignment: end;
-            spacing: 8px;
-            AppButton { text: root.t("button.cancel"); clicked => { root.dialog = ""; } }
-            AppButton { text: root.t("button.confirm"); primary: true; clicked => { root.dialog = ""; root.url-submit(root.url-text); } }
-        }
-    }
-
-    if root.dialog == "plan": Modal {
-        title: root.t("plan.title");
-        panel-width: 640px;
-        TextBlock { text: root.plan-summary; }
-        if root.plan-manual != "": TextBlock { text: root.plan-manual; color: Theme.warning; }
-        Text { text: root.t("plan.running_server"); color: Theme.warning; wrap: word-wrap; }
-        if root.plan-needs-confirm: Text { text: root.t("plan.compatibility"); color: Theme.warning; wrap: word-wrap; }
-        if root.plan-needs-confirm: CheckBox { text: root.t("plan.accept"); checked <=> root.plan-accepted; }
-        HorizontalLayout {
-            alignment: end;
-            spacing: 8px;
-            AppButton { text: root.t("button.cancel"); clicked => { root.dialog = ""; root.plan-cancel(); } }
-            AppButton {
-                text: root.t("button.install");
-                primary: true;
-                enabled: !root.plan-needs-confirm || root.plan-accepted;
-                clicked => { root.dialog = ""; root.plan-install(); }
-            }
-        }
-    }
-
-    if root.dialog == "instance": Modal {
-        title: root.inst-editing ? root.t("instance.dialog_edit") : root.t("instance.dialog_new");
-        panel-width: 620px;
-        Text { text: root.t("instance.name"); color: Theme.muted; font-size: 12px; }
-        LineEdit { text <=> root.inst-name; placeholder-text: root.t("instance.name_hint"); }
-        Text { text: root.t("instance.directory"); color: Theme.muted; font-size: 12px; }
-        HorizontalLayout {
-            spacing: 8px;
-            LineEdit {
-                horizontal-stretch: 1;
-                text <=> root.inst-directory;
-                enabled: !root.inst-editing;
-                placeholder-text: root.t("instance.directory_hint");
-            }
-            if !root.inst-editing: AppButton { text: root.t("instance.browse"); clicked => { root.instance-browse(); } }
-        }
-        if root.inst-editing: Muted { text: root.t("instance.directory_fixed"); }
-        HorizontalLayout {
-            spacing: 12px;
-            VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 6px;
-                Text { text: root.t("instance.loader"); color: Theme.muted; font-size: 12px; }
-                ComboBox {
-                    model: root.inst-loaders;
-                    enabled: !root.inst-loading && root.inst-loaders.length > 0;
-                    current-index <=> root.inst-loader-index;
-                    selected(value) => { root.instance-loader-changed(value); }
-                }
-            }
-            VerticalLayout {
-                horizontal-stretch: 1;
-                spacing: 6px;
-                Text { text: root.t("instance.mc"); color: Theme.muted; font-size: 12px; }
-                ComboBox {
-                    model: root.inst-versions;
-                    enabled: !root.inst-loading && root.inst-versions.length > 0;
-                    current-index <=> root.inst-version-index;
-                }
-            }
-        }
-        HorizontalLayout {
-            spacing: 8px;
-            Muted { text: root.inst-status; horizontal-stretch: 1; color: root.inst-failed ? Theme.danger : Theme.muted; }
-            AppButton { text: root.t("instance.catalog_refresh"); enabled: !root.inst-loading; clicked => { root.instance-refresh(); } }
-        }
-        Text { text: root.t("instance.extra"); color: Theme.muted; font-size: 12px; }
-        Muted { text: root.t("instance.extra_hint"); }
-        ScrollView {
-            height: 120px;
-            VerticalLayout {
-                spacing: 6px;
-                for extra[i] in root.inst-extras: CheckBox {
-                    text: extra.name;
-                    checked: extra.checked;
-                    toggled => { root.extra-toggled(i, self.checked); }
-                }
-            }
-        }
-        Muted { text: root.t("instance.compat_hint"); color: Theme.warning; }
-        CheckBox { text: root.t("instance.prerelease"); checked <=> root.inst-prerelease; }
-        HorizontalLayout {
-            alignment: end;
-            spacing: 8px;
-            AppButton { text: root.t("button.cancel"); clicked => { root.dialog = ""; root.instance-cancel(); } }
-            AppButton {
-                text: root.inst-editing ? root.t("button.save") : root.t("button.create");
-                primary: true;
-                enabled: !root.busy && !root.inst-loading && root.inst-loader-index >= 0 && root.inst-version-index >= 0;
-                clicked => { root.instance-save(); }
-            }
-        }
-    }
-
-    if root.dialog == "settings": Modal {
-        panel-width: 920px;
-        HorizontalLayout {
-            height: min(560px, root.height - 80px);
-            // ---------- navigation ----------
-            VerticalLayout {
-                width: 230px;
-                padding-right: 14px;
-                spacing: 2px;
-                alignment: start;
-                Text {
-                    text: root.t("settings.title");
-                    color: Theme.title;
-                    font-size: 15px;
-                    font-weight: 700;
-                    height: 40px;
-                    vertical-alignment: center;
-                }
-                NavItem {
-                    text: root.t("settings.group.preferences");
-                    group: true;
-                    expanded: root.preferences-open;
-                    clicked => { root.preferences-open = !root.preferences-open; }
-                }
-                if root.preferences-open: NavItem {
-                    text: root.t("settings.page.appearance");
-                    indent: true;
-                    active: root.settings-page == "appearance";
-                    clicked => { root.settings-page = "appearance"; }
-                }
-                if root.preferences-open: NavItem {
-                    text: root.t("settings.page.columns");
-                    indent: true;
-                    active: root.settings-page == "columns";
-                    clicked => { root.settings-page = "columns"; }
-                }
-                if root.preferences-open: NavItem {
-                    text: root.t("settings.page.images");
-                    indent: true;
-                    active: root.settings-page == "images";
-                    clicked => { root.settings-page = "images"; }
-                }
-                NavItem {
-                    text: root.t("settings.page.storage");
-                    active: root.settings-page == "storage";
-                    clicked => { root.settings-page = "storage"; }
-                }
-                NavItem {
-                    text: root.t("settings.page.providers");
-                    active: root.settings-page == "providers";
-                    clicked => { root.settings-page = "providers"; }
-                }
-                NavItem {
-                    text: root.t("settings.page.about");
-                    active: root.settings-page == "about";
-                    clicked => { root.settings-page = "about"; }
-                }
-            }
-            Rectangle { width: 1px; background: Theme.border; }
-
-            // ---------- page ----------
-            VerticalLayout {
-                horizontal-stretch: 1;
-                padding-left: 20px;
-                spacing: 16px;
-                Text {
-                    text: root.is-preference(root.settings-page)
-                        ? root.t("settings.group.preferences") + " › " + root.page-title(root.settings-page)
-                        : root.page-title(root.settings-page);
-                    color: Theme.title;
-                    font-size: 18px;
-                    font-weight: 700;
-                    height: 40px;
-                    vertical-alignment: center;
-                }
-
-                if root.settings-page == "appearance": VerticalLayout {
-                    spacing: 12px;
-                    SettingsSection { text: root.t("settings.appearance"); }
-                    SettingRow {
-                        label: root.t("settings.theme");
-                        ComboBox {
-                            width: 220px;
-                            model: [Tr.get(Tr.revision, "settings.theme.dark"), Tr.get(Tr.revision, "settings.theme.light")];
-                            current-index <=> root.set-theme-index;
-                            selected => { root.settings-save(); }
-                        }
-                    }
-                    SettingRow {
-                        label: root.t("settings.accent");
-                        ComboBox {
-                            width: 220px;
-                            model: [Tr.get(Tr.revision, "settings.accent.teal"), Tr.get(Tr.revision, "settings.accent.blue"), Tr.get(Tr.revision, "settings.accent.violet")];
-                            current-index <=> root.set-accent-index;
-                            selected => { root.settings-save(); }
-                        }
-                    }
-                    SettingsSection { text: root.t("settings.language"); }
-                    SettingRow {
-                        label: root.t("language.label");
-                        ComboBox {
-                            width: 220px;
-                            model: [Tr.get(Tr.revision, "language.zh-tw"), Tr.get(Tr.revision, "language.en")];
-                            current-index <=> root.set-language-index;
-                            selected => { root.settings-save(); }
-                        }
-                    }
-                }
-
-                if root.settings-page == "columns": VerticalLayout {
-                    spacing: 12px;
-                    SettingsSection { text: root.t("settings.section.columns"); }
-                    HorizontalLayout {
-                        padding-left: 16px;
-                        Muted { text: root.t("columns.hint"); }
-                    }
-                    // Three columns of check boxes; column k shows every third entry from k.
-                    HorizontalLayout {
-                        padding-left: 16px;
-                        spacing: 12px;
-                        alignment: start;
-                        for k in 3: VerticalLayout {
-                            width: 190px;
-                            alignment: start;
-                            for column[i] in root.columns: Rectangle {
-                                height: Math.mod(i, 3) == k ? 32px : 0px;
-                                visible: Math.mod(i, 3) == k;
-                                CheckBox {
-                                    width: parent.width;
-                                    text: column.title;
-                                    checked: column.visible;
-                                    toggled => { root.column-visible(column.id, self.checked); }
-                                }
-                            }
-                        }
-                    }
-                    HorizontalLayout {
-                        padding-left: 16px;
-                        alignment: start;
-                        AppButton { text: root.t("columns.reset"); clicked => { root.columns-reset(); } }
-                    }
-                }
-
-                if root.settings-page == "images": VerticalLayout {
-                    spacing: 12px;
-                    SettingsSection { text: root.t("settings.images"); }
-                    HorizontalLayout {
-                        padding-left: 16px;
-                        CheckBox {
-                            text: root.t("settings.images_enabled");
-                            checked <=> root.set-images;
-                            toggled => { root.settings-save(); }
-                        }
-                    }
-                    SettingRow {
-                        label: root.t("settings.cache_limit");
-                        SpinBox {
-                            width: 160px;
-                            minimum: root.cache-mb-min;
-                            maximum: root.cache-mb-max;
-                            value <=> root.set-cache-mb;
-                            edited => { root.settings-save(); }
-                        }
-                    }
-                    HorizontalLayout {
-                        padding-left: 16px;
-                        Muted { text: root.t("settings.cache_hint"); }
-                    }
-                    HorizontalLayout {
-                        padding-left: 16px;
-                        Text { text: root.set-usage; color: Theme.text; wrap: word-wrap; }
-                    }
-                    HorizontalLayout {
-                        padding-left: 16px;
-                        alignment: start;
-                        AppButton { text: root.t("settings.cache_clear"); tip: root.t("tip.cache_clear"); danger: true; clicked => { root.settings-clear-cache(); } }
-                    }
-                }
-
-                if root.settings-page == "storage": VerticalLayout {
-                    spacing: 12px;
-                    SettingsSection { text: root.t("settings.section.storage"); }
-                    HorizontalLayout {
-                        padding-left: 16px;
-                        Text { text: root.set-storage; color: Theme.text; wrap: word-wrap; }
-                    }
-                    HorizontalLayout {
-                        padding-left: 16px;
-                        alignment: start;
-                        AppButton { text: root.t("settings.data_folder"); tip: root.t("tip.data_folder"); clicked => { root.settings-open-data(); } }
-                    }
-                }
-
-                if root.settings-page == "providers": VerticalLayout {
-                    spacing: 12px;
-                    SettingsSection { text: root.t("settings.section.providers"); }
-                    for provider in root.provider-rows: Rectangle {
-                        height: 62px;
-                        background: Theme.header;
-                        border-radius: 8px;
-                        HorizontalLayout {
-                            padding-left: 16px;
-                            padding-right: 12px;
-                            spacing: 12px;
-                            VerticalLayout {
-                                horizontal-stretch: 1;
-                                alignment: center;
-                                spacing: 3px;
-                                HorizontalLayout {
-                                    spacing: 8px;
-                                    alignment: start;
-                                    Text { text: provider.name; color: Theme.title; font-size: 14px; font-weight: 700; vertical-alignment: center; }
-                                    Badge { text: provider.id; }
-                                }
-                                Text { text: provider.homepage; color: Theme.muted; font-size: 12px; overflow: elide; }
-                            }
-                            VerticalLayout {
-                                alignment: center;
-                                AppButton { text: root.t("providers.homepage"); clicked => { root.open-link(provider.homepage); } }
-                            }
-                        }
-                    }
-                    Muted { text: root.t("providers.hint"); }
-                }
-
-                if root.settings-page == "about": VerticalLayout {
-                    spacing: 12px;
-                    HorizontalLayout {
-                        spacing: 14px;
-                        alignment: start;
-                        Image {
-                            source: @image-url("@generated/window-icon.png");
-                            width: 56px;
-                            height: 56px;
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            spacing: 4px;
-                            Text { text: root.t("app.title"); color: Theme.title; font-size: 20px; font-weight: 700; }
-                            Text { text: root.t("about.version") + " " + root.about-version; color: Theme.muted; }
-                        }
-                    }
-                    Muted { text: root.t("about.description"); font-size: 13px; }
-                    SettingsSection { text: root.t("settings.page.about"); }
-                    SettingRow {
-                        label: root.t("about.version");
-                        Text { text: root.about-version; color: Theme.text; vertical-alignment: center; }
-                    }
-                    SettingRow {
-                        label: root.t("about.license");
-                        Text { text: root.about-license; color: Theme.text; vertical-alignment: center; }
-                    }
-                    SettingRow {
-                        label: root.t("about.repository");
-                        Text { text: root.about-repository; color: Theme.text; vertical-alignment: center; overflow: elide; }
-                    }
-                    HorizontalLayout {
-                        padding-left: 16px;
-                        alignment: start;
-                        AppButton { text: root.t("about.open_repository"); clicked => { root.open-link(root.about-repository); } }
-                    }
-                }
-
-                Rectangle { vertical-stretch: 1; }
-                HorizontalLayout {
-                    spacing: 8px;
-                    Muted { text: root.t("settings.autosave"); horizontal-stretch: 1; vertical-alignment: center; }
-                    AppButton { text: root.t("button.close"); primary: true; clicked => { root.dialog = ""; } }
-                }
-            }
-        }
-    }
-
+    if Dialogs.kind == "confirm": ConfirmDialog { width: root.width; height: root.height; }
+    if Dialogs.kind == "url": UrlDialog { width: root.width; height: root.height; }
+    if Dialogs.kind == "plan": PlanDialog { width: root.width; height: root.height; }
+    if Dialogs.kind == "instance": InstanceDialog { width: root.width; height: root.height; }
     // Messages sit above every other dialog so an error never discards a form in progress.
-    if root.message-open: Modal {
-        title: root.message-title;
-        TextBlock { text: root.message-text; color: root.message-error ? Theme.danger : Theme.text; }
-        HorizontalLayout {
-            alignment: end;
-            AppButton { text: root.t("button.close"); primary: true; clicked => { root.message-open = false; } }
-        }
-    }
+    if Dialogs.message-open: MessageDialog { width: root.width; height: root.height; }
 
-    // ---------- hover hint ----------
     if Tip.text != "": TipBox {
         text: Tip.text;
         x: max(8px, min(Tip.x, root.width - self.width - 8px));
@@ -1222,5 +128,13 @@ export component MainWindow inherits Window {
         y: Tip.y + Tip.anchor-height + 6px + self.height > root.height - 8px
             ? Tip.y - self.height - 6px
             : Tip.y + Tip.anchor-height + 6px;
+    }
+
+    // Last, so the resize grips sit over everything.
+    WindowEdges {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
     }
 }

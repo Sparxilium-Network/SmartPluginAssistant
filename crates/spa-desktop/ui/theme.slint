@@ -1,35 +1,64 @@
-// Shared colors. Rust sets `dark` and the accent palette from the saved preferences.
+// Colors and translation shared by every file of the window.
+import { Palette } from "std-widgets.slint";
 
 export global Theme {
-    in-out property <bool> dark: true;
-    in-out property <color> accent: #42c6ab;
-    in-out property <color> accent-hover: #64ddc1;
-    in-out property <color> on-accent: #092a24;
-    in-out property <color> selected: dark ? #21443f : #d5f1ea;
-    in-out property <color> badge-bg: dark ? #203c38 : #d5f1ea;
-    in-out property <color> badge-text: dark ? #67dec3 : #0f6b58;
+    // 0 follows the system, 1 light, 2 dark.
+    in property <int> appearance;
+    // 0 teal, 1 blue, 2 violet.
+    in property <int> accent-id;
+    out property <string> font-family: "Noto Sans TC";
+    // The fluent style draws pure white text only in its dark scheme, which also covers
+    // "follow the system", where the scheme itself is not readable.
+    out property <bool> dark: Palette.foreground == #ffffff;
 
-    out property <color> bg: dark ? #111722 : #f3f5f8;
-    out property <color> surface: dark ? #171f2b : #ffffff;
-    out property <color> sidebar: dark ? #151c27 : #e8edf3;
-    out property <color> field: dark ? #1a2432 : #ffffff;
-    out property <color> border: dark ? #304056 : #cfd7e1;
-    out property <color> text: dark ? #dce5f0 : #1d2733;
-    out property <color> title: dark ? #f2f6fb : #0f1722;
-    out property <color> muted: dark ? #8e9caf : #5d6b7c;
-    out property <color> hover: dark ? #2d3d50 : #d3dce7;
-    out property <color> header: dark ? #1e2938 : #dbe3ec;
-    out property <color> row-odd: dark ? #192230 : #f7f9fb;
-    out property <color> danger: dark ? #f3a4a6 : #b3261e;
-    out property <color> danger-bg: dark ? #362730 : #fbe3e2;
-    out property <color> warning: dark ? #edc17b : #8a5a00;
-    out property <color> icon-bg: dark ? #263a46 : #dde6ee;
-    out property <color> scrim: dark ? #000000a0 : #0000005a;
+    out property <color> background: dark ? #111823 : #f4f7fb;
+    out property <color> surface: dark ? #1a2534 : #ffffff;
+    // Secondary buttons, table headers and other slightly raised areas.
+    out property <color> raised: dark ? #233144 : #e9eff6;
+    out property <color> hover: dark ? #2b3b51 : #dde6f0;
+    out property <color> ink: dark ? #e7eef8 : #22354d;
+    out property <color> muted: dark ? #a4b5cc : #62748c;
+    out property <color> border: dark ? #394b62 : #dce5ef;
+    out property <color> warning: dark ? #f6c271 : #926121;
+    out property <color> error: dark ? #ff9393 : #ae4141;
+    out property <color> success: dark ? #4ec9a2 : #1f8a68;
+    out property <color> stripe: dark ? #ffffff0a : #0000000a;
+    out property <color> scrim: #00000073;
+    out property <color> red: #b23a3a;
+
+    // The filled accent carries white text in both schemes.
+    out property <color> accent: accent-id == 1 ? #2175c3 : accent-id == 2 ? #6d4fd0 : #12876f;
+    // Accent-colored text and marks on the app's own surfaces.
+    out property <color> accent-ink: !dark ? accent : accent-id == 1 ? #78beff : accent-id == 2 ? #b9a4ff : #5fd6ba;
+    out property <color> selection: accent.with-alpha(dark ? 0.30 : 0.16);
+
+    // The navigation side bars keep one dark blue in both schemes.
+    out property <color> navy: #13243b;
+    out property <color> navy-hover: #1d314a;
+    out property <color> navy-selected: #28425f;
+    out property <color> sidebar-text: #dce7f5;
+    out property <color> sidebar-muted: #8fa6c5;
 }
 
-// Translations come from the shared catalogs. `revision` changes when the language does,
-// which re-evaluates every binding that passes it.
+// Text comes from the shared catalogs, looked up in Rust. Reading `revision` makes every text
+// that uses `Tr.get` follow a language change.
 export global Tr {
-    in-out property <int> revision;
-    pure callback get(int, string) -> string;
+    in property <int> revision;
+    pure callback lookup(key: string, revision: int) -> string;
+    public pure function get(key: string) -> string {
+        return self.lookup(key, self.revision);
+    }
+}
+
+// Applies Theme.appearance to the style's palette; placed once in the window.
+export component AppearanceSync {
+    width: 0;
+    height: 0;
+    property <int> appearance: Theme.appearance;
+    function apply() {
+        Palette.color-scheme = self.appearance == 1 ? ColorScheme.light
+            : self.appearance == 2 ? ColorScheme.dark : ColorScheme.unknown;
+    }
+    init => { self.apply(); }
+    changed appearance => { self.apply(); }
 }

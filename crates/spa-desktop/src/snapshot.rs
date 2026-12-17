@@ -1,7 +1,9 @@
 //! Offscreen UI probe: drives the real window and controller with Slint's software renderer and
 //! writes PNG snapshots. Used for visual verification without a display session.
 
-use crate::{CardRow, MainWindow};
+use crate::{
+    CardRow, Dialogs, InstanceDialogState, InstancesState, LibraryState, MainWindow, MarketState, SettingsState, Shell,
+};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{EventLoopProxy, Platform, PointerEventButton, WindowAdapter, WindowEvent};
 use slint::{ComponentHandle, EventLoopError, Model, PlatformError, Rgb8Pixel};
@@ -116,151 +118,175 @@ impl Probe {
 }
 
 fn loaded_artwork(ui: &MainWindow) -> usize {
-    let cards = ui.get_cards();
+    let cards = ui.global::<MarketState>().get_cards();
     (0..cards.row_count()).filter_map(|i| cards.row_data(i)).filter(|c: &CardRow| c.loaded).count()
 }
 
-/// Scripted walkthrough using live provider APIs in an isolated data directory.
-/// Centre of the "Local plugins" drop-down button in the 1360×860 snapshot window.
-const LOCAL_BUTTON: (f32, f32) = (1190.0, 154.0);
+fn busy(ui: &MainWindow) -> bool {
+    ui.global::<Shell>().get_busy()
+}
 
+fn status(ui: &MainWindow) -> String {
+    ui.global::<Shell>().get_status().into()
+}
+
+fn cards(ui: &MainWindow) -> usize {
+    ui.global::<MarketState>().get_cards().row_count()
+}
+
+fn plugins(ui: &MainWindow) -> usize {
+    ui.global::<LibraryState>().get_plugins().row_count()
+}
+
+fn view(ui: &MainWindow, view: i32) {
+    ui.global::<Shell>().invoke_view_chosen(view);
+}
+
+/// Scripted walkthrough using live provider APIs in an isolated data directory.
 pub fn run(probe: &Probe, ui: &MainWindow) {
     let long = Duration::from_secs(30);
+    let brief = Duration::from_millis(300);
+    let (instances, library, market) =
+        (ui.global::<InstancesState>(), ui.global::<LibraryState>(), ui.global::<MarketState>());
+    let (dialogs, form, settings) =
+        (ui.global::<Dialogs>(), ui.global::<InstanceDialogState>(), ui.global::<SettingsState>());
     ui.show().expect("show window");
-    probe.settle(ui, Duration::from_millis(300));
+    probe.settle(ui, brief);
     probe.capture("01-empty");
 
-    ui.invoke_new_instance();
-    let catalog = probe.wait(ui, long, |ui| !ui.get_inst_loading() && ui.get_inst_loaders().row_count() > 0);
+    instances.invoke_create();
+    let catalog = probe.wait(ui, long, |ui| {
+        let form = ui.global::<InstanceDialogState>();
+        !form.get_loading() && form.get_loaders().row_count() > 0
+    });
     println!("catalog loaded: {catalog}");
-    ui.set_inst_name("Survival 生存".into());
+    form.set_name("Survival 生存".into());
     probe.capture("02-instance-dialog");
-    ui.invoke_instance_save();
-    probe.wait(ui, long, |ui| ui.get_library_visible());
+    form.invoke_save();
+    probe.wait(ui, long, |ui| ui.global::<InstancesState>().get_has_current());
     probe.settle(ui, Duration::from_millis(500));
     probe.capture("03-library");
 
-    ui.set_tab(1);
-    ui.invoke_market_activated(true);
-    let cards = probe.wait(ui, long, |ui| ui.get_cards().row_count() > 0);
-    println!("modrinth cards: {} ({cards})", ui.get_cards().row_count());
+    view(ui, 1);
+    let loaded = probe.wait(ui, long, |ui| cards(ui) > 0);
+    println!("modrinth cards: {} ({loaded})", cards(ui));
     probe.wait(ui, Duration::from_secs(15), |ui| loaded_artwork(ui) >= 5);
-    ui.set_selected_card(0);
-    ui.invoke_select_card(0);
-    probe.wait(ui, long, |ui| ui.get_releases_state() >= 2);
+    market.set_selected_card(0);
+    market.invoke_select_card(0);
+    probe.wait(ui, long, |ui| ui.global::<MarketState>().get_releases_state() >= 2);
     probe.settle(ui, Duration::from_secs(1));
-    println!("releases: {} state {}", ui.get_releases().row_count(), ui.get_releases_state());
+    println!("releases: {} state {}", market.get_releases().row_count(), market.get_releases_state());
     probe.capture("04-discover-modrinth");
 
-    ui.set_source_index(1);
-    ui.invoke_set_source(1);
-    probe.wait(ui, long, |ui| ui.get_cards().row_count() > 0);
+    market.set_source_index(1);
+    market.invoke_set_source(1);
+    probe.wait(ui, long, |ui| cards(ui) > 0);
     probe.wait(ui, Duration::from_secs(15), |ui| loaded_artwork(ui) >= 5);
-    ui.set_selected_card(0);
-    ui.invoke_select_card(0);
-    probe.wait(ui, long, |ui| ui.get_releases_state() >= 2);
+    market.set_selected_card(0);
+    market.invoke_select_card(0);
+    probe.wait(ui, long, |ui| ui.global::<MarketState>().get_releases_state() >= 2);
     probe.settle(ui, Duration::from_secs(1));
-    println!("hangar cards: {} releases {}", ui.get_cards().row_count(), ui.get_releases().row_count());
+    println!("hangar cards: {} releases {}", cards(ui), market.get_releases().row_count());
     probe.capture("05-discover-hangar");
 
-    let before = ui.get_cards().row_count();
-    ui.invoke_load_more();
-    let more = probe.wait(ui, long, |ui| ui.get_cards().row_count() > before);
-    println!("load more: {before} -> {} ({more})", ui.get_cards().row_count());
+    let before = cards(ui);
+    market.invoke_load_more();
+    let more = probe.wait(ui, long, |ui| cards(ui) > before);
+    println!("load more: {before} -> {} ({more})", cards(ui));
 
-    if ui.get_selected_release() >= 0 {
-        ui.invoke_review(ui.get_selected_release(), false);
-        probe.wait(ui, long, |ui| ui.get_dialog() == "plan");
+    dialogs.set_url_text("".into());
+    dialogs.set_kind("url".into());
+    probe.settle(ui, brief);
+    probe.capture("05b-url-dialog");
+    dialogs.set_kind("".into());
+
+    if market.get_selected_release() >= 0 {
+        market.invoke_review(market.get_selected_release(), false);
+        probe.wait(ui, long, |ui| ui.global::<Dialogs>().get_kind() == "plan");
         probe.capture("06-plan");
         // Real install into the isolated data directory, then an update check.
-        ui.set_dialog("".into());
-        ui.invoke_plan_install();
-        let installed =
-            probe.wait(ui, Duration::from_secs(120), |ui| !ui.get_busy() && ui.get_plugins().row_count() > 0);
-        println!("installed plugins: {} ({installed}) status: {}", ui.get_plugins().row_count(), ui.get_status());
-        ui.set_tab(0);
-        ui.invoke_market_activated(false);
-        ui.invoke_lib_check_updates();
-        probe.settle(ui, Duration::from_millis(300));
-        probe.wait(ui, long, |ui| !ui.get_busy());
-        println!("update check: {}", ui.get_status());
+        dialogs.set_kind("".into());
+        dialogs.invoke_plan_install();
+        let installed = probe.wait(ui, Duration::from_secs(120), |ui| !busy(ui) && plugins(ui) > 0);
+        println!("installed plugins: {} ({installed}) status: {}", plugins(ui), status(ui));
+        view(ui, 0);
+        library.invoke_check_updates();
+        probe.settle(ui, brief);
+        probe.wait(ui, long, |ui| !busy(ui));
+        println!("update check: {}", status(ui));
         probe.capture("06b-library-installed");
-        // Real pointer input: resting on "Local plugins" shows its hint, clicking it and "Export"
-        // opens their menus, and a click outside closes them.
+        // Checking a row replaces the summary with the commands for the checked plugins.
+        if let Some(first) = library.get_plugins().row_data(0) {
+            library.invoke_check(first.file.clone(), true);
+            probe.settle(ui, brief);
+            println!("selected plugins: {}", library.get_selected_count());
+            probe.capture("06c-library-selection");
+            library.invoke_remove();
+            probe.wait(ui, long, |ui| ui.global::<Dialogs>().get_kind() == "confirm");
+            probe.capture("06d-confirm");
+            dialogs.set_kind("".into());
+            dialogs.invoke_confirm_answer(false);
+            library.invoke_check_all(false);
+        }
+        // Real pointer input: a click outside an open menu closes it.
         let window = ui.window();
-        let at = |x: f32, y: f32| slint::LogicalPosition::new(x, y);
         let click = |x: f32, y: f32| {
-            let position = at(x, y);
+            let position = slint::LogicalPosition::new(x, y);
             window.dispatch_event(WindowEvent::PointerMoved { position });
             window.dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
             window.dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
         };
-        let (local_x, local_y) = (LOCAL_BUTTON.0, LOCAL_BUTTON.1);
-        window.dispatch_event(WindowEvent::PointerMoved { position: at(local_x, local_y) });
-        probe.settle(ui, Duration::from_millis(1200));
-        probe.capture("06f-hover-hint");
-        click(local_x, local_y);
-        probe.settle(ui, Duration::from_millis(300));
-        println!("local menu open: {}", ui.get_local_menu());
-        probe.capture("06h-local-menu");
-        click(700.0, 600.0);
-        probe.settle(ui, Duration::from_millis(300));
-        println!("local menu closed by outside click: {}", !ui.get_local_menu());
-        click(1310.0, 198.0);
-        probe.settle(ui, Duration::from_millis(300));
-        println!("export menu open: {}", ui.get_export_menu());
-        probe.capture("06g-export-menu");
-        click(700.0, 600.0);
-        probe.settle(ui, Duration::from_millis(300));
-        println!("export menu closed by outside click: {}", !ui.get_export_menu());
-        // Column chooser on its settings page, then a hidden column and a drag-resized one.
-        ui.invoke_show_settings("columns".into());
-        probe.wait(ui, long, |ui| ui.get_dialog() == "settings");
-        probe.settle(ui, Duration::from_millis(300));
-        probe.capture("06c-columns");
-        ui.set_dialog("".into());
-        ui.invoke_column_visible("source".into(), false);
-        ui.invoke_column_drag(0, 320.0);
-        ui.invoke_column_resized(0);
+        for (menu, name) in [(1, "06e-local-menu"), (2, "06f-export-menu")] {
+            library.set_menu_x(1320.0);
+            library.set_menu_y(180.0);
+            library.set_menu(menu);
+            probe.settle(ui, brief);
+            probe.capture(name);
+            click(500.0, 700.0);
+            probe.settle(ui, brief);
+            println!("menu {menu} closed by outside click: {}", library.get_menu() == 0);
+        }
+        // A hidden column and a drag-resized one, then wider than the view: the table scrolls
+        // sideways instead of clipping.
+        library.invoke_column_visible("source".into(), false);
+        library.invoke_column_drag(0, 320.0);
+        library.invoke_column_resized(0);
         probe.settle(ui, Duration::from_millis(500));
-        probe.capture("06d-library-columns");
-        // Wider than the view: the table scrolls horizontally instead of clipping.
-        ui.invoke_column_drag(0, 800.0);
-        probe.settle(ui, Duration::from_millis(300));
-        probe.capture("06e-library-wide");
-        ui.invoke_columns_reset();
-        probe.settle(ui, Duration::from_millis(300));
-        ui.set_tab(1);
-        ui.invoke_market_activated(true);
+        probe.capture("06g-library-columns");
+        library.invoke_column_drag(0, 800.0);
+        probe.settle(ui, brief);
+        probe.capture("06h-library-wide");
+        library.invoke_columns_reset();
+        probe.settle(ui, brief);
     }
 
-    ui.invoke_show_settings("appearance".into());
-    probe.wait(ui, long, |ui| ui.get_dialog() == "settings" && !ui.get_set_usage().is_empty());
-    probe.settle(ui, Duration::from_millis(300));
-    probe.capture("07-settings");
-    for page in ["images", "storage", "providers", "about"] {
-        ui.set_settings_page(page.into());
-        probe.settle(ui, Duration::from_millis(300));
+    view(ui, 2);
+    probe.wait(ui, long, |ui| !ui.global::<SettingsState>().get_usage().is_empty());
+    probe.settle(ui, brief);
+    probe.capture("07-settings-appearance");
+    for page in ["columns", "images", "storage", "providers", "about"] {
+        settings.set_page(page.into());
+        probe.settle(ui, brief);
         probe.capture(&format!("07-settings-{page}"));
     }
-    // Changes are saved as they are made; switching language keeps the dialog open.
-    ui.set_settings_page("appearance".into());
-    ui.set_set_theme_index(1);
-    ui.set_set_accent_index(2);
-    ui.set_set_language_index(1);
-    ui.invoke_settings_save();
+    // Changes are saved as they are made: dark with the violet accent, in English.
+    settings.set_page("appearance".into());
+    settings.set_theme_index(2);
+    settings.set_accent_index(2);
+    settings.set_language_index(1);
+    settings.invoke_save();
     probe.settle(ui, Duration::from_secs(2));
-    println!("settings still open after saving: {}", ui.get_dialog() == "settings");
-    probe.capture("07-settings-light-english");
-    ui.set_preferences_open(false);
-    ui.set_settings_page("about".into());
-    probe.settle(ui, Duration::from_millis(300));
-    probe.capture("07-settings-collapsed");
-    ui.set_dialog("".into());
-    probe.settle(ui, Duration::from_secs(1));
-    probe.capture("08-light-english");
-    ui.set_tab(0);
-    ui.invoke_market_activated(false);
+    probe.capture("08-settings-dark-english");
+    view(ui, 1);
+    probe.settle(ui, Duration::from_secs(2));
+    probe.capture("08-discover-dark-english");
+    view(ui, 0);
     probe.settle(ui, Duration::from_millis(500));
-    probe.capture("09-library-light-english");
+    probe.capture("09-library-dark-english");
+    instances.invoke_edit();
+    probe.wait(ui, long, |ui| {
+        let form = ui.global::<InstanceDialogState>();
+        !form.get_loading() && form.get_loaders().row_count() > 0
+    });
+    probe.capture("10-instance-edit-dark");
 }

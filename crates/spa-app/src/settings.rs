@@ -7,7 +7,8 @@ use spa_core::db::Database;
 use spa_core::{fail, Result};
 
 pub const LANGUAGES: [&str; 2] = ["zh-tw", "en"];
-pub const THEMES: [&str; 2] = ["dark", "light"];
+/// `system` follows the operating system's light or dark setting.
+pub const THEMES: [&str; 3] = ["system", "light", "dark"];
 pub const ACCENTS: [&str; 3] = ["teal", "blue", "violet"];
 /// Allowed image cache limit in MiB; frontends use it to bound their input.
 pub const IMAGE_CACHE_MB: std::ops::RangeInclusive<u32> = 16..=512;
@@ -32,7 +33,7 @@ impl Default for AppSettings {
             language: "zh-tw".into(),
             width: 1280.0,
             height: 820.0,
-            theme: "dark".into(),
+            theme: "system".into(),
             accent: "teal".into(),
             images_enabled: true,
             image_cache_mb: 128,
@@ -110,7 +111,7 @@ mod tests {
         ])
         .unwrap();
         let loaded = AppSettings::load(&db).unwrap();
-        assert_eq!((loaded.theme.as_str(), loaded.accent.as_str(), loaded.image_cache_mb), ("dark", "teal", 128));
+        assert_eq!((loaded.theme.as_str(), loaded.accent.as_str(), loaded.image_cache_mb), ("system", "teal", 128));
         assert_eq!((loaded.language.as_str(), loaded.width, loaded.height), ("en", 3000.0, 720.0));
         let changed = AppSettings { theme: "light".into(), accent: "violet".into(), images_enabled: false, ..loaded };
         changed.save(&db).unwrap();
