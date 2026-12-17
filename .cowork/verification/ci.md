@@ -6,3 +6,4 @@
 - 2026-11-11：cd8b770（run 42421944518）與 6c5a138（run 43026191230）三平台全部通過，macOS 修正確認有效。
 - 2026-11-12 本機驗證新流程：`--locked` 的 build.ps1 檢查、測試、建置、smoke 通過（替換步驟因使用者正開著 dist 程式而依設計中止）；Windows zip 與 tar.gz 封存步驟在 scratchpad 實測，內容為 `SmartPluginAssistant/`（exe、LICENSE、README、docs），`sha256sum --check` 通過。
 - 未驗證：新 workflow 尚未在 GitHub 上執行（未 push）；Linux xvfb smoke、macOS build.sh、publish job 需第一次 push 到 main 後確認。沒有 actionlint 可用，YAML 只人工檢查。
+- 2026-12-17：介面改用 Skia renderer，Linux 安裝步驟增加 clang、freetype、X11、GL／EGL、Wayland 等開發套件（4c84528）。只在本機 Windows 以 build.ps1 驗證；三平台的 Skia 建置與 xvfb 下的 smoke 尚未在 GitHub 上執行（未 push）。
