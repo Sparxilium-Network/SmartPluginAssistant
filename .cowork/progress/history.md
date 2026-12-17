@@ -31,3 +31,5 @@
 24. 2026-11-12：修正打包替換：dist 程式執行中時改為中止並提示，不再產生巢狀暫存資料夾（4456339）。
 25. 2026-11-12：CI 改為 Build and pre-release，main 每次 push 自動發布 Pre-release，命名比照 MISF-Management-Terminal（7984f0f）。
 26. 2026-12-17：介面與內部架構重構：無邊框視窗與標題列分頁、設定改為畫面、每區一個 Slint global、Rust 綁定與 Controller 拆檔、Skia renderer、內嵌 Noto Sans TC；預設資料目錄改為 `~/.config/smart-plugin-assistant/` 並自動搬移舊目錄；打包腳本支援自訂 target 目錄（e627571、4c84528）。
+27. 2026-12-18：CI 與文件移除 macOS，只做 Windows 與 Linux（dcddea6）。
+28. 2026-12-18：相依套件全部升到最新（ureq 3、zip 9、rusqlite 0.44、sha2／sha1 0.11、rfd 0.18、dirs 7 與所有相容更新）。

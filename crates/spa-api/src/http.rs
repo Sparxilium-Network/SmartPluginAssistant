@@ -77,31 +77,41 @@ pub struct UreqTransport {
 
 impl Default for UreqTransport {
     fn default() -> Self {
-        Self {
-            agent: ureq::AgentBuilder::new()
-                .timeout_connect(Duration::from_secs(12))
-                .timeout(Duration::from_secs(30))
-                .redirects(0)
-                .user_agent(USER_AGENT)
-                .build(),
-        }
+        Self { agent: agent(Duration::from_secs(12), Duration::from_secs(30)) }
     }
+}
+
+/// Agent shared by every outgoing request: bounded time, no automatic redirects (the caller
+/// decides whether to follow one), no proxy taken from the environment, and every status
+/// returned as a response so the caller checks it.
+pub fn agent(connect: Duration, total: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_connect(Some(connect))
+        .timeout_global(Some(total))
+        .max_redirects(0)
+        .http_status_as_error(false)
+        .proxy(None)
+        .user_agent(USER_AGENT)
+        .build()
+        .into()
 }
 
 impl HttpTransport for UreqTransport {
     fn get(&self, url: &str) -> ApiResult<Vec<u8>> {
         validate_url(url)?;
         let _permit = REQUESTS.acquire();
-        let response = match self.agent.get(url).set("Accept", "application/json").call() {
-            Ok(response) => response,
-            Err(ureq::Error::Status(code, _)) => return Err(ApiError::Status(code)),
-            Err(e) => return Err(ApiError::Transport(format!("API request failed: {e}"))),
-        };
-        if response.status() != 200 {
-            return Err(ApiError::Status(response.status()));
+        let response = self
+            .agent
+            .get(url)
+            .header("Accept", "application/json")
+            .call()
+            .map_err(|e| ApiError::Transport(format!("API request failed: {e}")))?;
+        if response.status().as_u16() != 200 {
+            return Err(ApiError::Status(response.status().as_u16()));
         }
         let mut body = Vec::new();
         response
+            .into_body()
             .into_reader()
             .take(MAX_RESPONSE + 1)
             .read_to_end(&mut body)

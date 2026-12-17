@@ -15,9 +15,9 @@ log.workspace = true
 # Skia draws the window (sharper text); the software renderer is kept for the offscreen
 # `--snapshot` probe. winit access is needed for the frameless window's move and resize.
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia", "renderer-software", "software-renderer-systemfonts", "accessibility", "unstable-winit-030"] }
-rfd = "0.15"
+rfd = "0.18"
 open = "5"
-dirs = "6"
+dirs = "7"
 serde_json.workspace = true
 image.workspace = true
 

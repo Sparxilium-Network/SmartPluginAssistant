@@ -1,6 +1,7 @@
 # 工作區測試與檢查
 
 ## 最新結果
+- 2026-12-18（相依套件升級後）：fmt、Clippy、61 個測試全部通過（Rust 1.99.1）。下載的轉址、截斷、雜湊不符、偽裝 JAR 等測試都在 ureq 3／zip 9 上通過。本機 Rust 有 1.100.1 可更新，尚未用它驗證；CI 會安裝最新 stable。
 - 2026-12-17（介面重構後）：本機 Windows 11、Slint 1.19.1。`cargo fmt --all -- --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace` 全部通過，共 61 個測試。新增 2 個：舊資料目錄搬移（含新位置已存在時不搬）與實例路徑改寫。翻譯 key 檢查改為涵蓋所有 `.slint` 與 `src/ui/*.rs`。
 
 ## 涵蓋範圍（61 個，全部可重現、不連外部服務）

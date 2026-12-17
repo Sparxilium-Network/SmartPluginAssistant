@@ -434,7 +434,7 @@ fn exports_contain_only_plugins_and_quoted_pinned_script() {
     let zip_path = f.root.join("out/plugins.zip");
     f.exports.zip(&f.instance, &zip_path).unwrap();
     let mut archive = zip::ZipArchive::new(fs::File::open(&zip_path).unwrap()).unwrap();
-    let mut names: Vec<_> = archive.file_names().map(str::to_string).collect();
+    let mut names: Vec<_> = archive.file_names().map(|name| name.unwrap().into_owned()).collect();
     names.sort();
     assert_eq!(names, vec!["manifest.json", "plugins/alpha-a1.jar", "plugins/it's.jar"]);
     let mut manifest = String::new();

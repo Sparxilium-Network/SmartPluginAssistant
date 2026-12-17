@@ -1,7 +1,7 @@
 //! Downloads only into a new temporary file beside the destination; never into an installed JAR.
 
 use crate::{fail, jar, paths, Result};
-use spa_api::http::{validate_url, USER_AGENT};
+use spa_api::http::validate_url;
 use spa_api::Release;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -22,18 +22,21 @@ impl Default for DownloadService {
 }
 
 /// Follows at most five redirects manually, refusing HTTPS to HTTP downgrades.
-pub(crate) fn get_following(agent: &ureq::Agent, start: &str, accept: &str) -> Result<ureq::Response> {
+pub(crate) fn get_following(
+    agent: &ureq::Agent,
+    start: &str,
+    accept: &str,
+) -> Result<ureq::http::Response<ureq::Body>> {
     let mut url = validate_url(start)?;
     for _ in 0..=MAX_REDIRECTS {
-        let response = match agent.get(url.as_str()).set("Accept", accept).call() {
+        let response = match agent.get(url.as_str()).header("Accept", accept).call() {
             Ok(response) => response,
-            Err(ureq::Error::Status(code, _)) => return fail(format!("HTTP {code}")),
             Err(e) => return fail(format!("Request failed: {e}")),
         };
-        match response.status() {
+        match response.status().as_u16() {
             200 => return Ok(response),
             301 | 302 | 303 | 307 | 308 => {
-                let Some(location) = response.header("Location") else {
+                let Some(location) = header(&response, "Location") else {
                     return fail("Redirect has no location");
                 };
                 let next = url.join(location).map_err(|_| crate::Error::Message("Invalid redirect".into()))?;
@@ -49,12 +52,12 @@ pub(crate) fn get_following(agent: &ureq::Agent, start: &str, accept: &str) -> R
 }
 
 pub(crate) fn agent(timeout: Duration) -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout_connect(Duration::from_secs(15))
-        .timeout(timeout)
-        .redirects(0)
-        .user_agent(USER_AGENT)
-        .build()
+    spa_api::http::agent(Duration::from_secs(15), timeout)
+}
+
+/// A response header as text; a value that is not valid text counts as missing.
+fn header<'a>(response: &'a ureq::http::Response<ureq::Body>, name: &str) -> Option<&'a str> {
+    response.headers().get(name).and_then(|value| value.to_str().ok())
 }
 
 impl DownloadService {
@@ -73,13 +76,13 @@ impl DownloadService {
         let response = get_following(&self.agent, url, "*/*")
             .map_err(|e| crate::Error::Message(format!("Download failed: {e}")))?;
         // A declared length describes the encoded body; only compare it for identity transfers.
-        let encoded = response.header("Content-Encoding").is_some_and(|v| !v.eq_ignore_ascii_case("identity"));
+        let encoded = header(&response, "Content-Encoding").is_some_and(|v| !v.eq_ignore_ascii_case("identity"));
         let declared =
-            response.header("Content-Length").and_then(|v| v.trim().parse::<u64>().ok()).filter(|_| !encoded);
+            header(&response, "Content-Length").and_then(|v| v.trim().parse::<u64>().ok()).filter(|_| !encoded);
         if declared.is_some_and(|d| d > MAX_BYTES) {
             return fail("Download exceeds size limit");
         }
-        let mut reader = response.into_reader().take(MAX_BYTES + 1);
+        let mut reader = response.into_body().into_reader().take(MAX_BYTES + 1);
         let mut buffer = vec![0; 65536];
         let mut received = 0u64;
         loop {

@@ -170,7 +170,7 @@ impl Inner {
         let response = get_following(&self.agent, url, "image/png,image/jpeg,image/webp,image/gif,image/bmp")
             .map_err(|e| crate::Error::Message(format!("Image download failed: {e}")))?;
         let mut bytes = Vec::new();
-        response.into_reader().take(MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes)?;
+        response.into_body().into_reader().take(MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes)?;
         if bytes.len() as u64 > MAX_IMAGE_BYTES {
             return fail("Image exceeds byte limit");
         }
