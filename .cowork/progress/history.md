@@ -34,4 +34,5 @@
 27. 2026-12-18：CI 與文件移除 macOS，只做 Windows 與 Linux（dcddea6）。
 28. 2026-12-18：相依套件全部升到最新（ureq 3、zip 9、rusqlite 0.44、sha2／sha1 0.11、rfd 0.18、dirs 7 與所有相容更新）（5337ec4）。
 29. 2026-12-18：應用程式圖示換成伺服器加拼圖，新增向量原稿 `assets/icon.svg`（9eb2dba）。
-30. 2026-12-18：版本升到 0.2.0，User-Agent 改由套件版本產生；遠端舊 `main` 保留為 `legacy/0.1.0`。
+30. 2026-12-18：版本升到 0.2.0，User-Agent 改由套件版本產生；遠端舊 `main` 保留為 `legacy/0.1.0`（0e1f4e1）。
+31. 2026-12-18：README 與 docs 改為英文／繁體中文雙語（英文為預設，中文在 `README.zh-TW.md`、`docs/zh-tw/`），比照 ABMPT-MCP。

@@ -17,7 +17,7 @@ mkdir -p "$staging"
 # The target directory may be moved by a local .cargo/config.toml, so ask Cargo where it is.
 target=$(cargo metadata --locked --format-version 1 --no-deps | sed -n 's/.*"target_directory":"\([^"]*\)".*/\1/p')
 test -n "$target"
-cp "$target/release/SmartPluginAssistant" LICENSE README.md "$staging/"
+cp "$target/release/SmartPluginAssistant" LICENSE README.md README.zh-TW.md "$staging/"
 cp -R docs "$staging/"
 # The embedded interface font is distributed under the SIL Open Font License.
 mkdir -p "$staging/licenses"

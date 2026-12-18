@@ -1,121 +1,123 @@
-# 架構
+# Architecture
 
-> 最後修改：2026-12-18 ｜ 基於 commit：`dcddea6`
+> Last modified: 2026-12-18 | Base commit: `0e1f4e1`
 
-Smart Plugin Assistant 的完全 Rust 重寫版，取代原本的 Java／JavaFX 實作（保留在 `javafx` 分支）。功能與安全設計以 Smart Plugin Assistant Sol（JavaFX 版的後續改寫）為規格，並加回 JavaFX 版的 Hangar 支援。管理虛擬的 Minecraft 伺服器實例，從 Modrinth 與 Hangar 搜尋、安裝插件，匯入既有 JAR，並安全地更新與匯出。不會啟動或停止伺服器。
+English | [繁體中文](zh-tw/ARCHITECTURE.md)
+
+A complete Rust rewrite of Smart Plugin Assistant, replacing the original Java/JavaFX implementation (kept on the `javafx` branch). Features and safety design follow Smart Plugin Assistant Sol (a later rewrite of the JavaFX version) as the specification, with the JavaFX version's Hangar support added back. It manages virtual Minecraft server instances, searches and installs plugins from Modrinth and Hangar, imports existing JARs, and updates and exports them safely. It never starts or stops servers.
 
 ```mermaid
 flowchart LR
-    UI[spa-desktop<br/>Slint 介面] -->|呼叫方法| App[spa-app<br/>Controller]
-    App -->|UiEvent View Model| UI
+    UI[spa-desktop<br/>Slint interface] -->|method calls| App[spa-app<br/>Controller]
+    App -->|UiEvent view models| UI
     App --> Core[spa-core]
     App --> P[providers<br/>Modrinth / Hangar]
     Core --> DB[(spa.db)]
-    Core --> Files[伺服器 plugins/]
-    P -->|HTTPS| API[市場 API]
+    Core --> Files[server plugins/]
+    P -->|HTTPS| API[marketplace APIs]
 ```
 
-## 設計原則
+## Design principles
 
-- UI 框架使用 Slint，前後端嚴格分離，方便日後更換 UI 框架。
-- 內建平台只有 Modrinth 與 Hangar；不包含 Sol 的 Spigot 與 JavaFX 版的 Voxel。
-- 擴充方式是編譯期的 trait 實作，各平台一個 crate，不支援執行期載入外掛。
-- 資料目錄 `~/.config/smart-plugin-assistant/`（舊版的 `~/.smartpluginassistant-rust/` 會自動搬移），不與 JavaFX 版的 `~/.smartpluginassistant/` 共用。所有資料存放於單一 SQLite 資料庫 `spa.db`，並記錄明確的存檔格式版本；Sol 的 JSON 只在首次建立時匯入一次。
-- 新實例的預設核心為 Paper。
+- The UI framework is Slint, with the front end strictly separated from the back end so the UI framework can be replaced later.
+- The only built-in platforms are Modrinth and Hangar; Sol's Spigot and the JavaFX version's Voxel are not included.
+- Extension is by compile-time trait implementations, one crate per platform; runtime plugins are not supported.
+- The data folder is `~/.config/smart-plugin-assistant/` (the older `~/.smartpluginassistant-rust/` is moved automatically) and is not shared with the JavaFX version's `~/.smartpluginassistant/`. All data is in one SQLite database, `spa.db`, with an explicit save format version; Sol's JSON is imported only once, on first creation.
+- The default core for new instances is Paper.
 
-## 分層
+## Layers
 
 ```text
 spa-api  <-  providers/modrinth, providers/hangar
 spa-api  <-  spa-core  <-  spa-app  <-  spa-desktop (Slint)
 ```
 
-- `spa-api`：`PluginProvider` trait（阻塞式、`Send + Sync`）與不可變的資料契約。`HttpTransport` 只允許 HTTPS（測試可用 loopback HTTP）、不自動轉址、不使用環境變數指定的 proxy、回應上限 8 MiB，並以 semaphore 限制最多 4 個同時請求。
-- `spa-core`：所有碰觸磁碟或下載的功能，不引用 provider 或 UI。
-- `spa-app`：`Controller` 持有狀態，從背景執行緒透過 `Sink`（`Arc<dyn Fn(UiEvent) + Send + Sync>`）送出 `UiEvent`。翻譯、設定（含允許範圍，例如 `IMAGE_CACHE_MB`）、探索清單、圖片解碼、環境選項規則、匯出預設檔名（`Controller::export_file_name`）與日誌初始化（`logging::init`）都在這裡，不含任何 UI 型別。
-- `spa-desktop`：在事件迴圈（`invoke_from_event_loop`）把事件轉成 Slint model，並把介面回呼接到 Controller 方法。檔案對話框（`rfd`）與開啟資料夾／網址（`open`）也在這裡。輸入元件的範圍從 `spa-app` 的常數取得，不在介面層另外寫死或夾值，驗證一律由 Controller 執行。
+- `spa-api`: the `PluginProvider` trait (blocking, `Send + Sync`) and immutable data contracts. `HttpTransport` only allows HTTPS (tests may use loopback HTTP), does not follow redirects, ignores proxies set in environment variables, caps responses at 8 MiB, and limits concurrency to 4 requests with a semaphore.
+- `spa-core`: everything that touches the disk or downloads; uses neither providers nor UI.
+- `spa-app`: `Controller` holds state and sends `UiEvent`s from background threads through a `Sink` (`Arc<dyn Fn(UiEvent) + Send + Sync>`). Translations, settings (including allowed ranges such as `IMAGE_CACHE_MB`), discovery lists, image decoding, environment option rules, default export file names (`Controller::export_file_name`) and logging setup (`logging::init`) are all here, with no UI types.
+- `spa-desktop`: on the event loop (`invoke_from_event_loop`) turns events into Slint models, and connects interface callbacks to Controller methods. File dialogs (`rfd`) and opening folders/URLs (`open`) are here too. Input ranges come from `spa-app` constants and are not hard-coded or clamped in the interface layer; validation is always done by the Controller.
 
-## 資料安全
+## Data safety
 
-- 實例以 UUID 識別並集中建立索引；解除管理不刪除任何檔案。
-- 程序鎖 `application.lock`（`File::try_lock`）防止多個程式同時寫入。
-- `spa_core::db::Database` 以 mutex 包住一個 SQLite 連線，每次變更都在 immediate transaction 內完成。資料表、存檔格式版本與遷移流程見 [開發說明](PROJECT-DEV.md#資料儲存)。
-- 下載：
-  - 暫存檔放在 plugins 目錄內（`.spa-download-*.tmp`），與目標在同一磁碟區。
-  - 自行處理轉址，最多 5 次，不可由 HTTPS 降級。
-  - 單檔上限 256 MiB，並檢查實際長度是否符合宣告的長度，避免截斷。
-  - 比對 provider 提供的大小與雜湊，再完整讀取 JAR 結構（解壓後上限 1 GiB）。
-- 發布檔案使用 `persist_noclobber`，不覆寫既有檔案；被取代的檔案移到同一磁碟區的 `.spa-backups/<UUID>/`。中繼資料寫入失敗時，已搬動的檔案會移回原處。
-- 插件身分綁定 SHA-512；改名的檔案只有在雜湊唯一相符時才保留原身分。
-- 更新判斷使用發布 ID 與發布時間，不比較版本字串。
-- 插件變更由 `PluginFiles` 的 mutex 與 Controller 的忙碌旗標序列化。
-- `plugins.updated_at`：安裝、更新與匯入時寫入當下時間；未知的檔案使用修改時間。`plugins.checked_at`：成功檢查更新時依 SHA-512 寫入；檢查失敗保留舊值。
+- Instances are identified by UUID and indexed in one place; unmanaging never deletes files.
+- The process lock `application.lock` (`File::try_lock`) stops several programs writing at once.
+- `spa_core::db::Database` wraps one SQLite connection in a mutex, and every change runs in an immediate transaction. For tables, the save format version and the migration flow, see the [development guide](PROJECT-DEV.md#data-storage).
+- Downloads:
+  - Temporary files are placed in the plugins folder (`.spa-download-*.tmp`), on the same volume as the target.
+  - Redirects are handled by the program itself, at most 5, never downgrading from HTTPS.
+  - Each file is capped at 256 MiB, and the actual length is checked against the declared length to catch truncation.
+  - The size and hash given by the provider are compared, then the JAR structure is read in full (1 GiB limit when uncompressed).
+- Files are published with `persist_noclobber`, never overwriting an existing file; replaced files move to `.spa-backups/<UUID>/` on the same volume. If writing metadata fails, moved files are put back.
+- Plugin identity is bound to SHA-512; a renamed file keeps its identity only when its hash matches exactly one record.
+- Update checks compare release IDs and publish times, never version strings.
+- Plugin changes are serialized by the `PluginFiles` mutex and the Controller's busy flag.
+- `plugins.updated_at`: set to the current time on install, update and import; unknown files use the modification time. `plugins.checked_at`: set by SHA-512 after a successful update check; a failed check keeps the old value.
 
-## 平台轉接
+## Platform adapters
 
 ### Modrinth
 
-沿用 Sol 的實作：
+Follows Sol's implementation:
 
-- 以載入器與遊戲版本 facet 搜尋，版本清單經過篩選，可取得指定的發布版本。
-- 依賴分為必要、選用與不相容。
-- 以 SHA-512 對多檔案發布辨識身分。
-- 網址只接受 `modrinth.com/plugin/<slug>[/version/<id>]`。
-- 環境清單來自 `tag/loader` 與 `tag/game_version`。
+- Searches with loader and game version facets; version lists are filtered, and a specific release can be fetched.
+- Dependencies are required, optional or incompatible.
+- Identifies multi-file releases by SHA-512.
+- URLs are only accepted as `modrinth.com/plugin/<slug>[/version/<id>]`.
+- Environment lists come from `tag/loader` and `tag/game_version`.
 
 ### Hangar
 
-API 為 `https://hangar.papermc.io/api/v1/`：
+The API is `https://hangar.papermc.io/api/v1/`:
 
-- 平台由實例的有效載入器決定：paper／purpur／folia → PAPER，waterfall／bungeecord → WATERFALL，velocity → VELOCITY。其他載入器沒有 Hangar 結果，這不是錯誤。
-- 搜尋 `projects?platform&version&offset&limit`；空白搜尋時加上 `sort=-downloads`。
-- 版本清單 `projects/{id}/versions?platform&platformVersion`；指定版本使用 `projects/{id}/versions/{id|name}` 與 `versions/{id}`。發布 ID 是數字版本 ID，官方網址中可能是版本名稱。
-- `platformDependencies[platform]` 列出支援的 Minecraft 版本。只有實例的有效載入器包含該平台名稱時才標為 `Verified`；否則為 `Declared`，安裝前需要使用者確認。
-- 頻道：有 UNSTABLE 標記或名稱類似 snapshot／dev／beta／rc 的視為 Beta，含 alpha 的視為 Alpha，其餘為正式版。
-- 驗證 `fileInfo.sha256Hash`；只提供外部網址的檔案沒有直接下載。
-- `pluginDependencies` 有 `projectId` 的經 Hangar 解析；只有網站連結的依賴成為 `ManualDependency` 項目，需要明確確認，不會被默默略過。
-- Hangar 沒有以雜湊查詢的 API，本機 JAR 辨識只使用 Modrinth。
+- The platform follows the instance's effective loaders: paper/purpur/folia → PAPER, waterfall/bungeecord → WATERFALL, velocity → VELOCITY. Other loaders have no Hangar results, which is not an error.
+- Search uses `projects?platform&version&offset&limit`; an empty search adds `sort=-downloads`.
+- Version lists use `projects/{id}/versions?platform&platformVersion`; a specific version uses `projects/{id}/versions/{id|name}` and `versions/{id}`. The release ID is the numeric version ID; official URLs may contain the version name instead.
+- `platformDependencies[platform]` lists supported Minecraft versions. A release is `Verified` only when the instance's effective loaders include that platform; otherwise it is `Declared` and needs the user's confirmation before installing.
+- Channels: those marked UNSTABLE or named like snapshot/dev/beta/rc are Beta, those containing alpha are Alpha, the rest are releases.
+- `fileInfo.sha256Hash` is verified; files offered only as an external URL have no direct download.
+- `pluginDependencies` with a `projectId` are resolved through Hangar; dependencies with only a website link become `ManualDependency` items that need explicit confirmation and are never silently skipped.
+- Hangar has no lookup by hash, so local JAR identification uses Modrinth only.
 
-## 探索清單
+## Discovery lists
 
-- `ProjectFeed` 保存查詢條件與目標環境的快照，以「平台＋專案」去除重複。只有成功接收的頁面才前進；遇到空白頁、全部重複或最後一頁即停止。
-- 每個清單同時只有一個請求。切換來源、查詢或實例，或離開分頁時，以 session token 丟棄過期的結果。
-- 失敗時保留已顯示的項目，需要明確重試。
-- Slint 清單在剩餘內容高度低於 300 px 時（`changed content-y`）請求下一頁，另有「載入更多」按鈕作為備援。
-- Provider 的頁碼從 0 開始。
+- `ProjectFeed` keeps a snapshot of the query and target environment and removes duplicates by platform + project. It only advances on pages received successfully, and stops on an empty page, a page of only duplicates, or the last page.
+- Each list has at most one request at a time. Switching source, query or instance, or leaving the tab, discards stale results with a session token.
+- On failure the items already shown are kept, and retrying is explicit.
+- The Slint list asks for the next page when less than 300 px of content remains (`changed content-y`); a "Load more" button is a fallback.
+- Provider page numbers start at 0.
 
-## 圖片與設定
+## Images and settings
 
-- `ImageCache`（core）：
-  - 只保存驗證過的點陣圖（檢查 PNG／JPEG／GIF／BMP／WebP 檔頭，每張上限 4 MiB），檔名為 `<sha256>.img`。
-  - 相同請求合併，由 4 個 worker 處理，佇列上限 80 個工作。
-  - 七天滑動有效期；重新下載失敗時沿用舊圖。
-  - 超過容量上限時刪除最久未使用的檔案。
-  - 清理或停用時以世代計數器隔離進行中的寫入。
-- `spa-app::artwork` 解碼第一個影格，限制尺寸與記憶體配置，縮成 128 px RGBA，記憶體快取 128 張。
-- 設定的欄位與驗證見 [開發說明](PROJECT-DEV.md#設定)。
+- `ImageCache` (core):
+  - Stores only verified raster images (PNG/JPEG/GIF/BMP/WebP headers checked, 4 MiB each), named `<sha256>.img`.
+  - Identical requests are merged and handled by 4 workers, with a queue of at most 80 jobs.
+  - Seven-day sliding expiry; if downloading again fails, the old image is used.
+  - Over the size limit, the least recently used files are deleted.
+  - Clearing or disabling isolates in-flight writes with a generation counter.
+- `spa-app::artwork` decodes the first frame with size and allocation limits, scales it to 128 px RGBA, and keeps 128 images in a memory cache.
+- For settings fields and validation, see the [development guide](PROJECT-DEV.md#settings).
 
-## 介面實作
+## Interface implementation
 
-- 繪製：視窗使用 winit 後端與 Skia renderer；`--snapshot` 的離線擷取使用軟體 renderer（`MinimalSoftwareWindow`），兩者共用同一份 `.slint`。
-- 視窗：`MainWindow` 是無邊框視窗（`no-frame`），標題列自行繪製，包含應用程式圖示、三個畫面的分頁（`Shell.view`：0 已安裝插件、1 探索插件、2 設定）、可拖曳的空白區與視窗按鈕。移動、縮放、最大化與關閉經 `WindowChrome` global 交給 `src/window.rs` 以 winit 執行；視窗四邊與四角的 `WindowEdges` 負責拖曳縮放。標題列的關閉按鈕與系統的關閉要求（Alt+F4、工作列）走同一個檢查：有工作執行中時不關閉並顯示訊息。
-- 狀態：每個區域一個 Slint global（對照表見 [開發說明](PROJECT-DEV.md#結構)）。`src/ui/mod.rs` 的 `apply` 把每個 `UiEvent` 交給對應模組寫入 global，`wire` 把各 global 的回呼接到 Controller。
-- 主題：`Theme.appearance`（0 跟隨系統、1 淺色、2 深色）與 `Theme.accent-id` 由 `UiEvent::Appearance` 設定，所有顏色在 `theme.slint` 內由這兩個值推導，Rust 端不設定個別顏色。
-- 翻譯：Slint 的 `Tr.get(key)` 透過 pure callback `lookup(key, revision)` 取得文字；遞增 `Tr.revision` 會重新計算所有文字。
-- 對話框是視窗內的 `Modal`，由 `Dialogs.kind` 選擇，可按 Escape 關閉。訊息框是獨立的最上層，錯誤訊息不會讓填到一半的表單消失。
-- 設定畫面：
-  - 是視窗內的一個畫面，不是對話框。左側導覽，右側依 `SettingsState.page` 顯示頁面：`appearance`、`columns`、`images`、`storage`、`providers`、`about`。切到設定畫面時呼叫 `Controller::open_settings` 填入目前的值。
-  - 沒有「儲存／取消」：每個控制項變更時呼叫 `SettingsState.save`，由 `Controller::save_settings` 驗證並儲存；切換語言時 Controller 會重新送出設定頁需要的文字。
-  - 平台清單來自 `Controller::providers()`，程式資訊來自 `Controller::about()`（套件版本、授權與儲存庫）。`open-link` 只開啟這兩處列出的 `https://` 網址。
-- 已安裝插件表格：
-  - 欄位為固定寬度，總寬超過可視範圍時可水平捲動。
-  - 有勾選的插件時，表格上方的摘要列換成針對選取項目的操作列（更新選取、啟用／停用、移除、取消選取）。
-  - 拖曳標題右側邊界時只更新 Slint model（`column-drag`）；放開後才呼叫 `Controller::set_column_width`，由 Controller 驗證、儲存並重新送出 `UiEvent::Columns`。
-  - 欄位選擇只在設定的 `columns` 頁，呼叫 `set_column_visible`／`reset_columns`；表格上沒有欄位按鈕或右鍵選單。
-- 懸浮說明：
-  - `AppButton.tip` 在滑鼠停留時啟動 600 ms 的 `Timer`，停用的按鈕也會啟動。時間到後寫入 `Tip` global（文字與按鈕在視窗中的位置）。
-  - `MainWindow` 最後繪製唯一的 `TipBox`，因此說明框不會被裁切或遮住。靠近視窗底部時改顯示在按鈕上方。
-  - 說明文字是翻譯檔的 `tip.*`。
-- 選單和對話框一樣畫在視窗最上層（`LibraryMenus`，由 `LibraryState.menu` 選擇：1「本機插件」、2「匯出」），依按鈕的 `absolute-position` 定位，以覆蓋整個視窗的 `MenuPanel` 處理點選單外關閉。不使用 PopupWindow，離線擷取才能驗證。
-- 圖示與下拉箭頭都以 `Path` 繪製（`Icon`、`AppButton.dropdown`），不依賴字型中的符號。
-- `--snapshot=<目錄>` 安裝離線的 `MinimalSoftwareWindow` 平台與自己的事件佇列，以線上 API 驅動真實介面；`--smoke` 寫出 `smoke-result.json`。
+- Drawing: the window uses the winit backend with the Skia renderer; the offline `--snapshot` capture uses the software renderer (`MinimalSoftwareWindow`). Both share the same `.slint` files.
+- Window: `MainWindow` is frameless (`no-frame`) with a self-drawn title bar holding the application icon, tabs for the three screens (`Shell.view`: 0 installed plugins, 1 discover plugins, 2 settings), an empty drag area and the window buttons. Moving, resizing, maximizing and closing go through the `WindowChrome` global to `src/window.rs`, which uses winit; `WindowEdges` on the four sides and corners handle drag resizing. The title bar close button and system close requests (Alt+F4, taskbar) go through the same check: while a job is running, the window stays open and shows a message.
+- State: one Slint global per area (see the table in the [development guide](PROJECT-DEV.md#structure)). `apply` in `src/ui/mod.rs` hands each `UiEvent` to the matching module, which writes the global; `wire` connects each global's callbacks to the Controller.
+- Theme: `Theme.appearance` (0 follow system, 1 light, 2 dark) and `Theme.accent-id` are set by `UiEvent::Appearance`; every colour is derived from these two values inside `theme.slint`, and Rust sets no individual colours.
+- Translations: Slint's `Tr.get(key)` gets text through the pure callback `lookup(key, revision)`; incrementing `Tr.revision` recomputes all text.
+- Dialogs are in-window `Modal`s chosen by `Dialogs.kind` and close with Escape. Message boxes are a separate top layer, so an error message never makes a half-filled form disappear.
+- Settings screen:
+  - A screen inside the window, not a dialog. Navigation on the left; the right side shows the page chosen by `SettingsState.page`: `appearance`, `columns`, `images`, `storage`, `providers`, `about`. Switching to settings calls `Controller::open_settings` to fill in the current values.
+  - There is no Save/Cancel: every control calls `SettingsState.save` when changed, and `Controller::save_settings` validates and saves; when the language changes, the Controller resends the text the settings pages need.
+  - The platform list comes from `Controller::providers()` and program information from `Controller::about()` (package version, licence and repository). `open-link` only opens the `https://` URLs listed in those two places.
+- Installed plugins table:
+  - Columns have fixed widths, and the table scrolls horizontally when wider than the visible area.
+  - When plugins are ticked, the summary row above the table becomes an action bar for the selection (update selected, enable/disable, remove, clear selection).
+  - Dragging a header's right edge only updates the Slint model (`column-drag`); on release, `Controller::set_column_width` is called, which validates, saves and resends `UiEvent::Columns`.
+  - Columns are chosen only on the `columns` settings page, which calls `set_column_visible`/`reset_columns`; the table has no column button or context menu.
+- Tooltips:
+  - `AppButton.tip` starts a 600 ms `Timer` on hover, for disabled buttons too. When it fires, it writes the `Tip` global (text and the button's position in the window).
+  - `MainWindow` draws a single `TipBox` last, so tooltips are never clipped or covered. Near the bottom of the window they appear above the button.
+  - Tooltip text is `tip.*` in the translation files.
+- Menus are drawn on the top layer like dialogs (`LibraryMenus`, chosen by `LibraryState.menu`: 1 "Local plugins", 2 "Export"), positioned by the button's `absolute-position`, with a window-covering `MenuPanel` to close on clicks outside. PopupWindow is not used, so the offline capture can verify them.
+- Icons and drop-down arrows are drawn with `Path` (`Icon`, `AppButton.dropdown`) and do not depend on font glyphs.
+- `--snapshot=<folder>` installs an offline `MinimalSoftwareWindow` platform with its own event queue and drives the real interface with the live APIs; `--smoke` writes `smoke-result.json`.

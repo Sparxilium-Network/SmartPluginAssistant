@@ -20,7 +20,7 @@ New-Item -ItemType Directory -Force $staging | Out-Null
 $target = (cargo metadata --locked --format-version 1 --no-deps | ConvertFrom-Json).target_directory
 if (-not $target) { throw "Cannot read the Cargo target directory" }
 Copy-Item (Join-Path $target "release/SmartPluginAssistant.exe") $staging
-Copy-Item "LICENSE", "README.md" $staging
+Copy-Item "LICENSE", "README.md", "README.zh-TW.md" $staging
 Copy-Item "docs" $staging -Recurse
 # The embedded interface font is distributed under the SIL Open Font License.
 New-Item -ItemType Directory -Force (Join-Path $staging "licenses") | Out-Null
