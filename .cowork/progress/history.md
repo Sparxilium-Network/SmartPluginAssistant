@@ -33,4 +33,5 @@
 26. 2026-12-17：介面與內部架構重構：無邊框視窗與標題列分頁、設定改為畫面、每區一個 Slint global、Rust 綁定與 Controller 拆檔、Skia renderer、內嵌 Noto Sans TC；預設資料目錄改為 `~/.config/smart-plugin-assistant/` 並自動搬移舊目錄；打包腳本支援自訂 target 目錄（e627571、4c84528）。
 27. 2026-12-18：CI 與文件移除 macOS，只做 Windows 與 Linux（dcddea6）。
 28. 2026-12-18：相依套件全部升到最新（ureq 3、zip 9、rusqlite 0.44、sha2／sha1 0.11、rfd 0.18、dirs 7 與所有相容更新）（5337ec4）。
-29. 2026-12-18：應用程式圖示換成伺服器加拼圖，新增向量原稿 `assets/icon.svg`。
+29. 2026-12-18：應用程式圖示換成伺服器加拼圖，新增向量原稿 `assets/icon.svg`（9eb2dba）。
+30. 2026-12-18：版本升到 0.2.0，User-Agent 改由套件版本產生；遠端舊 `main` 保留為 `legacy/0.1.0`。

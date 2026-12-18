@@ -10,7 +10,7 @@
 | `decisions/ui-architecture.md` | 2026-12 介面重構：無邊框視窗與標題列分頁、每區一個 Slint global、Rust 模組拆分、Skia renderer、內嵌字型 | ui, slint, refactor, global, title-bar, skia, font, theme, controller |
 | `decisions/data-directory.md` | 預設資料目錄 ~/.config/smart-plugin-assistant、舊目錄自動搬移、本機 target-dir | data-dir, config, migration, target-dir, cargo |
 | `decisions/dependencies.md` | 相依套件升級紀錄、ureq 3 的行為差異（proxy、轉址、狀態碼、gzip）與處理方式 | dependencies, cargo, ureq, zip, rusqlite, upgrade, proxy |
-| `decisions/repository-and-branches.md` | 目標 GitHub 儲存庫、名稱、javafx／main 分支、User-Agent、不主動 push | github, branch, javafx, main, user-agent, push |
+| `decisions/repository-and-branches.md` | 目標 GitHub 儲存庫、名稱、javafx／main／legacy 分支、User-Agent、不主動 push | github, branch, javafx, main, user-agent, push |
 | `decisions/symlink-path-policy.md` | 拒絕路徑中任何符號連結，使用者決定維持；測試用 temp_dir() | symlink, paths, macos, security, tempdir |
 | `decisions/ci-prerelease.md` | CI 自動發布 Pre-release：命名 dev-run.attempt-sha、平台、權限與安全設定 | ci, release, prerelease, github-actions, workflow, permissions |
 | `decisions/app-icon.md` | 圖示設計與 SVG 原稿、來源 assets/icon.png、build.rs 產生 ico 與視窗圖示、Slint 圖示需編譯期嵌入的原因 | icon, ico, winresource, build.rs, slint |
